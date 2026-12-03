@@ -182,3 +182,13 @@
 - 旧 desktop 条目（`Exec=appimage-run "..."`）由 `refreshStale()` 检测到不含启动器路径后重建一次。
 - 验证：探针 AppImage（真实 runtime + 自制 AppRun 打印环境）+ CLI 安装，确认启动器导出、
   desktop 指向启动器、隐藏目录结构、旧目录迁移、关闭后目录保留且恢复原环境。
+
+## 19. CSD 窗口圆角跟随合成器（2026-12）
+
+- **症状**：umbriel 把 `[appearance] corner_radius` 设为 0，应用 CSD 窗口仍有圆角。
+- **根因**：`rebuildUi()` 里 CSD 窗口圆角写死 `Style::radiusXl`，不读合成器配置。
+- **修复**：`config.cpp` 的 `compositorCornerRadius()` 读 `~/.config/umbriel/config.toml`
+  的 `[appearance] corner_radius`；CSD 时 root radius 用该值（SSD 时仍是 0，框由合成器画）。
+  `pollPalette()` 每秒检查该文件 mtime，改配置后应用自动重建，无需重启。
+- **验证**：隔离 HOME 下写 `umbriel/config.toml`，`corner_radius` 0 与 13 的截图在窗口四角
+  边缘有像素差异；运行中改文件 2 秒内应用跟随（截图差异 1682 像素）。

@@ -4,6 +4,7 @@
 #include "ui/palette.h"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -43,6 +44,10 @@ std::filesystem::path configPath();
 std::filesystem::path colorsPath();
 std::filesystem::path defaultAppsDir();
 Palette noctaliaPalette(int scheme);
+// Compositor window corner radius (umbriel [appearance] corner_radius), if readable.
+// CSD windows draw their own frame, so they have to match it.
+std::filesystem::path compositorConfigPath();
+std::optional<float> compositorCornerRadius();
 AppConfig loadConfig();
 void saveConfig(const AppConfig& config);
 

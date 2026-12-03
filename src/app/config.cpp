@@ -135,6 +135,46 @@ std::filesystem::path colorsPath() {
   return config_home / "luciole" / "colors.toml";
 }
 
+std::filesystem::path compositorConfigPath() {
+  return std::filesystem::path(g_get_user_config_dir()) / "umbriel" / "config.toml";
+}
+
+std::optional<float> compositorCornerRadius() {
+  // umbriel writes [appearance] corner_radius in its config; CSD windows draw their
+  // own frame, so they follow it instead of a hardcoded radius.
+  std::ifstream file(compositorConfigPath());
+  if (!file) {
+    return std::nullopt;
+  }
+  bool appearance = false;
+  for (std::string line; std::getline(file, line);) {
+    const std::string trimmed = trimText(line);
+    if (trimmed.empty() || trimmed.front() == '#') {
+      continue;
+    }
+    if (trimmed.front() == '[') {
+      appearance = trimmed == "[appearance]";
+      continue;
+    }
+    if (!appearance) {
+      continue;
+    }
+    const auto equals = trimmed.find('=');
+    if (equals == std::string::npos) {
+      continue;
+    }
+    if (trimText(trimmed.substr(0, equals)) != "corner_radius") {
+      continue;
+    }
+    const std::string value = trimText(trimmed.substr(equals + 1));
+    const auto radius = std::atoi(value.c_str());
+    if (radius >= 0) {
+      return static_cast<float>(radius);
+    }
+  }
+  return std::nullopt;
+}
+
 std::filesystem::path defaultAppsDir() {
   return std::filesystem::path(g_get_home_dir()) / "Applications";
 }

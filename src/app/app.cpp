@@ -241,6 +241,7 @@ constexpr std::uint32_t kBtnLeft = 0x110;
       std::error_code error;
       m_configMtime = std::filesystem::last_write_time(configPath(), error);
       m_paletteMtime = std::filesystem::last_write_time(colorsPath(), error);
+      m_compositorConfigMtime = std::filesystem::last_write_time(compositorConfigPath(), error);
       m_appsDirMtime = std::filesystem::last_write_time(m_installer.appsDir(), error);
     }
     TimerPollSource timerSource;
@@ -358,9 +359,10 @@ constexpr std::uint32_t kBtnLeft = 0x110;
       m_root->setAnimationManager(m_animations.get());
     }
     m_rootFlex = static_cast<Flex*>(m_root.get());
-    // The window outline keeps a fixed radius; the corner-radius setting scales control corners only.
-    // A server-drawn frame already has square content corners.
-    m_rootFlex->setRadius(m_decoration.serverSide() ? 0.0F : Style::radiusXl);
+    // A server-drawn frame already has square content corners. A CSD window draws its
+    // own frame, so it follows the compositor's corner radius (umbriel [appearance]
+    // corner_radius); setting that to 0 removes the rounding for real.
+    m_rootFlex->setRadius(m_decoration.serverSide() ? 0.0F : compositorCornerRadius().value_or(Style::radiusXl));
     if (m_dropdown != nullptr) {
       m_root->setPopupContext(m_dropdown.get());
       if (m_connection != nullptr) {
@@ -799,6 +801,23 @@ std::string Application::foldCase(std::string_view value){
           m_surface->requestRedraw();
         }
         m_appsDirMtime = apps_mtime;
+      }
+    }
+
+    // The compositor's own config (umbriel [appearance] corner_radius) drives the CSD
+    // window radius; follow it when the file changes, without a restart.
+    {
+      std::error_code compositor_error;
+      const auto mtime = std::filesystem::last_write_time(compositorConfigPath(), compositor_error);
+      if (!compositor_error) {
+        if (m_compositorConfigMtime != std::filesystem::file_time_type{} && mtime != m_compositorConfigMtime) {
+          m_compositorConfigMtime = mtime;
+          m_pendingRefresh = true;
+          m_surface->requestLayout();
+          m_surface->requestRedraw();
+        } else {
+          m_compositorConfigMtime = mtime;
+        }
       }
     }
 

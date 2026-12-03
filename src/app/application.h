@@ -408,6 +408,7 @@ private:
   Label* m_scaleValue = nullptr;
   bool m_settingsOnly = false;
   std::filesystem::file_time_type m_configMtime{};
+  std::filesystem::file_time_type m_compositorConfigMtime{};
   std::filesystem::file_time_type m_paletteMtime{};
   std::filesystem::file_time_type m_appsDirMtime{};
 };
