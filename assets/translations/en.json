@@ -239,5 +239,8 @@
   "settings.auto-check-updates.desc": "Run an update check when the manager opens",
   "details.sandbox-links": "Shared links",
   "details.sandbox-links.desc": "real:path-inside-hidden; works without the sandbox; separated by ;",
-  "details.sandbox-links.placeholder": "/home/me/Documents:share/Documents"
+  "details.sandbox-links.placeholder": "/home/me/Documents:share/Documents",
+  "details.reset-desktop": "Reset desktop entry",
+  "details.reset-desktop.desc": "Drop overrides and re-extract name/comment/categories from the image",
+  "details.reset-desktop.button": "Reset"
 }

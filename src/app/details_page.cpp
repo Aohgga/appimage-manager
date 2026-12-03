@@ -8,6 +8,42 @@
 #include <string>
 
 namespace aim {
+namespace {
+
+struct DesktopFields {
+  std::string name;
+  std::string comment;
+  std::string categories;
+};
+
+DesktopFields readDesktopFields(const std::filesystem::path& path) {
+  DesktopFields fields;
+  if (path.empty()) {
+    return fields;
+  }
+  gchar* contents = nullptr;
+  gsize length = 0;
+  if (!g_file_get_contents(path.c_str(), &contents, &length, nullptr)) {
+    return fields;
+  }
+  GKeyFile* key_file = g_key_file_new();
+  if (g_key_file_load_from_data(key_file, contents, length, G_KEY_FILE_NONE, nullptr)) {
+    const auto read = [key_file](const char* key) {
+      gchar* value = g_key_file_get_string(key_file, "Desktop Entry", key, nullptr);
+      std::string result = value != nullptr ? value : "";
+      g_free(value);
+      return result;
+    };
+    fields.name = read("Name");
+    fields.comment = read("Comment");
+    fields.categories = read("Categories");
+  }
+  g_key_file_free(key_file);
+  g_free(contents);
+  return fields;
+}
+
+} // namespace
 
 void Application::buildDetailsUi(){
   m_settingsRowNodes.clear();
@@ -61,6 +97,7 @@ void Application::buildDetailsUi(){
   }
 
   const InstalledApp app = *found;
+  const auto desktop_fields = readDesktopFields(app.desktopPath);
   const auto launch_config = loadLaunchConfig(app.appimagePath.stem().string());
   const auto isolation = m_installer.isolationFor(app);
   const bool on_path = m_installer.isOnPath(app);
@@ -179,7 +216,7 @@ void Application::buildDetailsUi(){
           i18n::tr("details.desktop-name"), i18n::tr("details.desktop-name.desc"),
           ui::input(
               {
-                  .value = m_desktopName,
+                  .value = m_desktopName.empty() ? desktop_fields.name : m_desktopName,
                   .placeholder = app.name,
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_desktopName = value; },
@@ -191,7 +228,7 @@ void Application::buildDetailsUi(){
           i18n::tr("details.desktop-comment"), "",
           ui::input(
               {
-                  .value = m_desktopComment,
+                  .value = m_desktopComment.empty() ? desktop_fields.comment : m_desktopComment,
                   .placeholder = i18n::tr("details.desktop-comment-placeholder"),
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_desktopComment = value; },
@@ -203,7 +240,7 @@ void Application::buildDetailsUi(){
           i18n::tr("details.desktop-categories"), i18n::tr("details.desktop-categories.desc"),
           ui::input(
               {
-                  .value = m_desktopCategories,
+                  .value = m_desktopCategories.empty() ? desktop_fields.categories : m_desktopCategories,
                   .placeholder = "Utility;",
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_desktopCategories = value; },
@@ -248,6 +285,28 @@ void Application::buildDetailsUi(){
                       },
                   }
               )
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.reset-desktop"), i18n::tr("details.reset-desktop.desc"),
+          ui::button(
+              {
+                  .text = i18n::tr("details.reset-desktop.button"),
+                  .glyph = "rotate",
+                  .controlHeight = Style::controlHeightSm,
+                  .variant = ButtonVariant::Default,
+                  .onClick = [this, app] {
+                    saveDesktopOverride(app.appimagePath.stem().string(), DesktopOverride{});
+                    std::string error;
+                    m_installer.refreshDesktop(app, error);
+                    m_apps = m_installer.listInstalled();
+                    m_desktopName.clear();
+                    m_desktopComment.clear();
+                    m_desktopCategories.clear();
+                    m_pendingRefresh = true;
+                    m_surface->requestLayout();
+                  },
+              }
           )
       ),
       settingsRow(
