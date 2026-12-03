@@ -109,8 +109,10 @@ nix profile install github:Aohgga/appimage-manager/v0.2.0
 
   programs.appimage-manager = {
     enable = true;
-    # 某些 AppImage 需要 NixOS 默认 FHS 环境之外的库
-    appimageRun.extraPackages = with pkgs; [ libepoxy ];
+    # AppImage 缺库时在这里补：装进系统 profile，动态链接器能找到
+    extraPackages = with pkgs; [ libepoxy libpulseaudio ];
+    # 仅当仍用 appimage-run 构建（.#appimage-run）时才需要这个：
+    # appimageRun.extraPackages = with pkgs; [ libepoxy ];
   };
 }
 ```
@@ -121,6 +123,8 @@ nix profile install github:Aohgga/appimage-manager/v0.2.0
 |---|---|---|
 | `programs.appimage-manager.enable` | `false` | 安装包并启用模块 |
 | `programs.appimage-manager.package` | flake 的包 | 覆盖使用的包 |
+| `programs.appimage-manager.extraPackages` | `[]` | 补 AppImage 缺失依赖（加到 systemPackages） |
+| `programs.appimage-manager.appimageRun.extraPackages` | `[]` | 仅 `.#appimage-run` 构建用的 FHS 额外包 |
 | `programs.appimage-manager.appimageSupport` | `true` | 启用 `programs.appimage`（binfmt + appimage-run） |
 | `programs.appimage-manager.appimageRun.extraPackages` | `[]` | 传给 `appimage-run` 的额外包 |
 | `programs.appimage-manager.defaultApplications` | `true` | `.AppImage` 文件默认用本管理器打开 |
