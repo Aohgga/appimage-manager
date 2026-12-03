@@ -1061,7 +1061,7 @@ std::unique_ptr<Node> Application::buildGridContent(){
   const int columns = gridColumnsFor(static_cast<float>(m_surface->width()), m_config.gridIconSize);
   m_gridColumns = columns;
   const float cell_width = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-  const float cell_height = m_config.gridIconSize + 64.0F;
+  const float cell_height = m_config.gridIconSize + 104.0F;
   auto grid = ui::column({.align = FlexAlign::Stretch, .gap = gap, .fillWidth = true});
   auto row = ui::row({.align = FlexAlign::Start, .gap = gap, .fillWidth = true});
   int used = 0;
@@ -1259,7 +1259,7 @@ void Application::buildManagerUi(){
           {
               // Two states in one slot, like the row button: check all when nothing is
               // known, install all once the check found something.
-              .glyph = m_updates.empty() ? "refresh" : "download",
+              .glyph = m_updates.empty() ? "cloud-download" : "download",
               .glyphSize = Style::baseGlyphSize,
               .enabled = m_batchJob == nullptr && m_updateJob == nullptr && m_installJob == nullptr,
               .variant = ButtonVariant::Ghost,
