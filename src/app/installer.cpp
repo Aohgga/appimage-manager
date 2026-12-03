@@ -505,8 +505,9 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
     std::filesystem::create_directories(root / "cache", error);
     std::filesystem::create_directories(root / "share", error);
     std::filesystem::create_directories(root / "state", error);
-    // Not an XDG dir, but some AppImages hardcode ~/.local/lib; the sandbox maps it here.
-    std::filesystem::create_directories(root / "lib", error);
+    // Not an XDG dir, but some AppImages hardcode ~/.local/lib; the sandbox maps it
+    // into the app's hidden dir as .local/lib.
+    std::filesystem::create_directories(root / ".local" / "lib", error);
   }
   if (state.home) {
     std::filesystem::create_directories(root / "home", error);
@@ -1341,6 +1342,12 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
                    "export XDG_DATA_HOME=\"$HOME/.local/share\"\n"
                    "export XDG_STATE_HOME=\"$HOME/.local/state\"\n"
                    "unset AIM_ISOLATED_DIR\n"
+                   // Commands like btop live in the per-user profile; resolve it to the
+                   // real store path (appimage-run's FHS hides /etc/profiles).
+                   "user_profile=\"$(readlink -f \"/etc/profiles/per-user/$(id -un)\" 2>/dev/null)\"\n"
+                   "if [ -n \"$user_profile\" ] && [ -d \"$user_profile/bin\" ]; then\n"
+                   "  export PATH=\"$user_profile/bin:$PATH\"\n"
+                   "fi\n"
                    "exec \"${AIM_REAL_SHELL:-/bin/sh}\" \"$@\"\n";
       }
       std::error_code wrapper_error;
@@ -1448,7 +1455,7 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
       // app its own copy so the real ~/.local/lib stays untouched.
       const std::string real_home = g_get_home_dir();
-      sandbox_prefix += " --bind " + shellQuote((root / "lib").string()) + " " +
+      sandbox_prefix += " --bind " + shellQuote((root / ".local" / "lib").string()) + " " +
           shellQuote((std::filesystem::path(real_home) / ".local" / "lib").string());
       // User-defined binds: "source:target[:ro]".
       const auto split = [](const std::string& text, char delimiter) {
@@ -1494,7 +1501,8 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         expand_home(target);
         // The target must sit on a writable mount (HOME or /tmp); the read-only root
         // cannot grow new mount points.
-        sandbox_prefix += (readonly ? " --ro-bind " : " --bind ") + shellQuote(source) + " " + shellQuote(target);
+        // try-variants skip a missing source instead of failing the whole launch.
+        sandbox_prefix += (readonly ? " --ro-bind-try " : " --bind-try ") + shellQuote(source) + " " + shellQuote(target);
       }
     }
     sandbox_prefix += " ";
