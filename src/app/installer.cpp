@@ -505,6 +505,8 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
     std::filesystem::create_directories(root / "cache", error);
     std::filesystem::create_directories(root / "share", error);
     std::filesystem::create_directories(root / "state", error);
+    // Not an XDG dir, but some AppImages hardcode ~/.local/lib; the sandbox maps it here.
+    std::filesystem::create_directories(root / "lib", error);
   }
   if (state.home) {
     std::filesystem::create_directories(root / "home", error);
@@ -1396,6 +1398,13 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     }
     image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
 #endif
+    if (sandbox.enabled) {
+      // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
+      // app its own copy so the real ~/.local/lib stays untouched.
+      const std::string real_home = g_get_home_dir();
+      sandbox_prefix += " --bind " + shellQuote((root / "lib").string()) + " " +
+          shellQuote((std::filesystem::path(real_home) / ".local" / "lib").string());
+    }
     sandbox_prefix += " ";
     file << "exec " << sandbox_prefix << image_command << "\n";
     file.close();
