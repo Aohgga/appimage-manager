@@ -922,7 +922,6 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .glyphSize = Style::baseGlyphSize,
           .controlHeight = Style::controlHeightSm,
           .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr("menu.run"),
           .width = Style::controlHeightSm,
           .onClick = [this, app] { launchApp(app); },
       }
@@ -935,7 +934,6 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .glyphSize = Style::baseGlyphSize,
           .controlHeight = Style::controlHeightSm,
           .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr("common.trash"),
           .width = Style::controlHeightSm,
           .onClick = [this, app] { requestUninstall(app); },
       }
@@ -948,7 +946,6 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .glyphSize = Style::baseGlyphSize,
           .controlHeight = Style::controlHeightSm,
           .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr("menu.details"),
           .width = Style::controlHeightSm,
           .onClick = [this, app] { openDetailsWindow(app); },
       }
