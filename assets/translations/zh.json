@@ -227,5 +227,9 @@
   "details.terminal-mode": "终端专用配置",
   "details.terminal-mode.desc": "终端自身配置隔离，里面启动的 shell 使用真实配置",
   "settings.share-fonts": "读取用户字体",
-  "settings.share-fonts.desc": "把 ~/.local/share/fonts 和 fontconfig 链接进隔离应用"
+  "settings.share-fonts.desc": "把 ~/.local/share/fonts 和 fontconfig 链接进隔离应用",
+  "details.sync-desktops": "应用自建 desktop",
+  "details.sync-desktops.desc": "把应用自己创建的 desktop 条目改走启动器（继承隔离/沙箱）",
+  "details.sync-desktops.button": "刷新",
+  "notice.desktops-synced": "已刷新 desktop 条目"
 }

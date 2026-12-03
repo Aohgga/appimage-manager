@@ -227,5 +227,9 @@
   "details.terminal-mode": "Terminal mode",
   "details.terminal-mode.desc": "Isolate the terminal config, but shells started inside it use your real config",
   "settings.share-fonts": "Read user fonts",
-  "settings.share-fonts.desc": "Link ~/.local/share/fonts and fontconfig into isolated apps"
+  "settings.share-fonts.desc": "Link ~/.local/share/fonts and fontconfig into isolated apps",
+  "details.sync-desktops": "App-created desktop entries",
+  "details.sync-desktops.desc": "Rewrite entries the app created so they go through the launcher",
+  "details.sync-desktops.button": "Refresh",
+  "notice.desktops-synced": "Desktop entries updated"
 }

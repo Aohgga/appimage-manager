@@ -122,6 +122,10 @@ public:
   // Rewrites the launcher (after launch args/env or isolation changes).
   bool refreshLauncher(const InstalledApp& app) const;
 
+  // Rewrites desktop entries the app itself created (Exec points at the image) so
+  // they go through the launcher and inherit isolation/sandbox settings.
+  bool syncExtraDesktops(const InstalledApp& app, std::string& error);
+
   // Rewrites the desktop entry and icon (after a desktop override change).
   bool refreshDesktop(const InstalledApp& app, std::string& error);
 

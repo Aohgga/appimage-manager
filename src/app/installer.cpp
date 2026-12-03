@@ -506,8 +506,8 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
     std::filesystem::create_directories(root / "share", error);
     std::filesystem::create_directories(root / "state", error);
     // Not an XDG dir, but some AppImages hardcode ~/.local/lib; the sandbox maps it
-    // into the app's hidden dir as .local/lib.
-    std::filesystem::create_directories(root / ".local" / "lib", error);
+    // into the app's hidden dir as lib/.
+    std::filesystem::create_directories(root / "lib", error);
   }
   if (state.home) {
     std::filesystem::create_directories(root / "home", error);
@@ -1251,6 +1251,16 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   // The hidden sandbox dir (<image>.config/.home live there) stays: it holds the app's data.
   removeFileQuietly(launcherPath(slug));
   removeFileQuietly(std::filesystem::path(app.appimagePath.string() + ".old"));
+  // Desktop entries the app created itself (ElyOffice-style) and we rewrote.
+  {
+    std::ifstream record(sandboxRoot(app.appimagePath) / "extra-desktops");
+    std::string name;
+    while (std::getline(record, name)) {
+      if (!name.empty()) {
+        removeFileQuietly(m_applicationsDir / name);
+      }
+    }
+  }
   removeFromPath(app);
   runProcess({"update-desktop-database", m_applicationsDir.string()});
   result.ok = true;
@@ -1395,7 +1405,11 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
 #if AIM_USE_APPIMAGE_RUN
     // NixOS: build an FHS-compatible jail ourselves (same idea as appimage-run), so
     // the image can run without nesting a second bwrap.
-    if (sandbox.enabled) {
+    if (!sandbox.enabled && launch.terminal) {
+      // Terminal mode without a sandbox: run the image directly so PATH and the rest
+      // of the environment match the session exactly (like kitty).
+      image_command = "APPIMAGE_EXTRACT_AND_RUN=1 " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
+    } else if (sandbox.enabled) {
       if (const auto fhs = discoverFhsRootfs(); fhs.has_value()) {
         // Start from the host's read-only root (so the image and HOME stay
         // executable/readable) and overlay the FHS library layout NixOS lacks.
@@ -1455,7 +1469,7 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
       // app its own copy so the real ~/.local/lib stays untouched.
       const std::string real_home = g_get_home_dir();
-      sandbox_prefix += " --bind " + shellQuote((root / ".local" / "lib").string()) + " " +
+      sandbox_prefix += " --bind " + shellQuote((root / "lib").string()) + " " +
           shellQuote((std::filesystem::path(real_home) / ".local" / "lib").string());
       // User-defined binds: "source:target[:ro]".
       const auto split = [](const std::string& text, char delimiter) {
@@ -1545,6 +1559,71 @@ void Installer::applyIsolation(const InstalledApp& app) const {
 }
 
 bool Installer::refreshLauncher(const InstalledApp& app) const { return writeLauncher(app); }
+
+bool Installer::syncExtraDesktops(const InstalledApp& app, std::string& error) {
+  error.clear();
+  std::error_code fs_error;
+  const auto launcher = launcherPath(app.appimagePath.stem().string());
+  const auto root = sandboxRoot(app.appimagePath);
+  std::vector<std::string> recorded;
+  for (const auto& entry : std::filesystem::directory_iterator(m_applicationsDir, fs_error)) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".desktop") {
+      continue;
+    }
+    std::ifstream file(entry.path());
+    std::string line;
+    std::string exec_line;
+    std::string image_args;
+    while (std::getline(file, line)) {
+      if (line.rfind("Exec=", 0) == 0) {
+        exec_line = line;
+        // Keep everything after the image path as arguments for the launcher.
+        const auto position = line.find(app.appimagePath.string());
+        if (position != std::string::npos) {
+          image_args = line.substr(position + app.appimagePath.string().size());
+        }
+        break;
+      }
+    }
+    if (exec_line.empty() || image_args.empty() && exec_line.find(app.appimagePath.string()) == std::string::npos) {
+      continue;
+    }
+    std::ifstream again(entry.path());
+    const std::string content((std::istreambuf_iterator<char>(again)), std::istreambuf_iterator<char>());
+    std::string rewritten;
+    std::size_t start = 0;
+    while (start < content.size()) {
+      auto end = content.find('\n', start);
+      if (end == std::string::npos) {
+        end = content.size();
+      }
+      const std::string current = content.substr(start, end - start);
+      if (current.rfind("Exec=", 0) == 0) {
+        rewritten += "Exec=\"" + launcher.string() + "\"" + image_args + "\n";
+      } else {
+        rewritten += current + "\n";
+      }
+      start = end + 1;
+    }
+    {
+      std::ofstream out(entry.path(), std::ios::trunc);
+      if (!out) {
+        error = i18n::tr("error.cannot-write") + entry.path().string();
+        return false;
+      }
+      out << rewritten;
+    }
+    recorded.push_back(entry.path().filename().string());
+  }
+  // Remember which entries we rewrote so uninstall can remove them.
+  std::error_code dir_error;
+  std::filesystem::create_directories(root, dir_error);
+  std::ofstream record(root / "extra-desktops");
+  for (const auto& name : recorded) {
+    record << name << "\n";
+  }
+  return true;
+}
 
 bool Installer::refreshDesktop(const InstalledApp& app, std::string& error) {
   InstalledApp target = app;

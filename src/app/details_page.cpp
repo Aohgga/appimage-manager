@@ -212,6 +212,26 @@ void Application::buildDetailsUi(){
           )
       ),
       settingsRow(
+          i18n::tr("details.sync-desktops"), i18n::tr("details.sync-desktops.desc"),
+          ui::button(
+              {
+                  .text = i18n::tr("details.sync-desktops.button"),
+                  .glyph = "refresh",
+                  .controlHeight = Style::controlHeightSm,
+                  .variant = ButtonVariant::Default,
+                  .onClick = [this, app] {
+                    std::string error;
+                    if (m_status != nullptr) {
+                      m_status->setText(
+                          m_installer.syncExtraDesktops(app, error) ? i18n::tr("notice.desktops-synced") : error
+                      );
+                      m_surface->requestRedraw();
+                    }
+                  },
+              }
+          )
+      ),
+      settingsRow(
           i18n::tr("details.terminal-mode"), i18n::tr("details.terminal-mode.desc"),
           ui::row(
               {.justify = FlexJustify::End, .width = 180.0F},
