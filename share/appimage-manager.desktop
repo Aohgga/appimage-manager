@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AppImage Manager
+GenericName=AppImage Installer
+Comment=Install, replace or keep AppImages side by side
+Exec=appimage-manager %u
+Icon=appimage-manager
+Terminal=false
+Categories=Utility;
+MimeType=application/x-iso9660-appimage;application/vnd.appimage;
+StartupNotify=true
+StartupWMClass=appimage-manager

@@ -1,0 +1,12 @@
+# Nix 构建产物
+result
+result-*
+/build/
+
+# 编辑器 / 系统临时文件
+*.swp
+*~
+.DS_Store
+
+# meson 的本地构建目录
+/subprojects/packagecache/

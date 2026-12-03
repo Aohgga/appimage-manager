@@ -1,0 +1,145 @@
+# AppImage Manager 重构 Playbook
+
+按"症状 → 根因 → 修复 → 验证"记录踩过的坑。代码位置默认相对仓库根。
+
+## 1. 自创控件 / 布局偏离参考
+
+**症状**：配色用 Segmented 替代下拉；列表行贴边、网格间距异常；反复被要求"参考 luciole/noctalia"。
+**根因**：没先读参考源码就按直觉写。
+**修复**：配色照 luciole `addChoice` 用 `ui::select`（宽 180，右对齐）；设置行/卡片照 luciole `addRow`/`addCard`；列表/网格照 luciole file view 的 `fileListInset = 8`。
+**验证**：截图对比 luciole 的设置页/文件页。
+
+## 2. Select 下拉能打开、点击选项没反应
+
+**症状**：弹层显示正常、有 hover 效果，点击后不关闭也不生效。
+**根因**：
+1. 事件路由错误：旧代码只在 `event.surface == popup->wlSurface()` 时转发，点击被当成"点外面"直接 `closeSelectDropdown()`。
+2. 条目激活走 `DeferredCall::callLater`（`lib/ui/controls/context_menu_popup.cpp` 的 `deferActivation`），主循环没有 `DeferredCallPollSource`，回调永远不执行。
+**修复**：
+- 照 noctalia `SettingsWindow::onPointerEvent`：弹层打开时 `if (m_dropdown->onPointerEvent(event)) return;`，只有返回 false 且 `pressed` 才关闭。
+- 新增 `src/app/deferred_call_poll_source.h`，在 `Application::run()` 把它加入 `MainLoop` 的 sources。
+**验证**：设置页点配色下拉→深色，界面立即变色；日志里出现颜色重建。
+
+## 3. tooltip 完全不显示
+
+**症状**：按钮/应用行悬停无任何提示。
+**根因（三层叠加）**：
+1. 截图/模拟时命中路径正常，真实悬停时窗口没有帧：tooltip 的 500ms 延迟依赖帧，鼠标静止后帧循环判 idle 停止；只 `requestRedraw()` 不足以唤醒。
+2. `Button` 的 tooltip 挂在它内部的 `InputArea` 上，而 `hitTest` 命中的是 Label/Glyph（兄弟节点），沿父链找不到 tooltip。
+3. 用 `dispatcher->hoveredArea()` 判断不可靠（hover 状态未更新时拿不到），应每帧 `Node::hitTest(root, pointer)`。
+**修复**（`updateTooltip`）：
+- 每帧对指针 hitTest，向上找 `InputArea::hasTooltip()`；遇到 `Button` 用 `button->inputArea()`。
+- 锚定控件本身：`Node::absolutePosition(area)`，放控件下方居中，空间不足翻到上方，`clamp` 到窗口内。
+- 定时器：`if (m_pointerInside) { requestLayout(); requestRedraw(); }`，指针在窗口内就持续出帧；`m_pointerInside` 在 Enter/Motion 置 true、Leave 置 false。
+**验证**：本地用临时钩子把指针坐标设到按钮正中，日志出现 `tooltip shown`，截图可见；真实悬停需部署确认。
+
+## 4. tooltip 文字溢出背景框
+
+**症状**：`/home/.../xxx.AppImage` 路径画到框外。
+**根因**：`Label` 没有 `maxWidth`，文本按自然宽度测量/绘制，measure 的 `maxWidth` 约束没有传导给 Label。
+**修复**：`m_tooltipLabel->setMaxWidth(kMaxTooltipWidth - 2 * Style::spaceSm)`；表格模式给 value 列 `ellipsize = End`。
+
+## 5. tooltip 表格样式（照 luciole `TooltipPresenter`）
+
+- key 列：普通字体、`Secondary` 色、左对齐、宽度 = 可见 key 最大宽度（上限 120）。
+- value 列：`monospace`、`OnSurface` 色、右对齐、`flexGrow = 1`、`ellipsize = End`。
+- 表格固定宽 584（tooltip 最大 600），行间距 `spaceXs`；框内上下 padding `spaceXs`，tooltip 与控件的垂直距离 2px。
+- 单行文本（按钮提示）继续用单个 `Label`，与表格互斥显示。
+
+## 6. tooltip 表格底部有大片空白
+
+**症状**：3 行内容的框底部空一截。
+**根因**：表格固定创建 8 行，未用的 5 行只隐藏了内部 Label，**行容器仍参与布局**，行间 gap（7 × 4px）把框撑高。
+**修复**：保存行指针（`m_tooltipRows`），未用行整行 `setVisible(false)` + `setParticipatesInLayout(false)`。
+
+## 7. 配色方案不生效
+
+**症状**：下拉可选，但界面颜色不变。
+**根因**：Noctalia 生成的 `colors.toml` 只有 `[colors]` 一节；深/浅选项没有数据源，回退逻辑把 `[colors]` 空读后保持默认；切换后 `lib` 的 Slider 不订阅 paletteChanged，不重建就不换色。
+**修复**：
+- 模板 `misc/colors.toml` 增加 `[dark]`/`[light]`（照 noctalia 内置 luciole 模板的变量写法 `{{ colors.<role>.<section>.hex }}`）。
+- 无模板文件时用内置深/浅 palette；有模板但不完整时回退内置。
+- 配色切换后 `m_pendingRefresh = true` 重建场景（用 `ScrollViewState` 保留设置页滚动位置）。
+
+## 8. 字体缩放
+
+**症状**：滑块拖动后文字不变；或拖动时整页重排"乱动"。
+**根因**：旧实现只改 `RenderContext::setTextScale` 没重建；实时应用会触发每帧重排。
+**修复**：照 noctalia `SettingsWindow::setTextScale`：`m_surface->renderTarget().setTextScale(scale)`，松手后 `m_pendingRefresh = true` 重建；拖动中只更新百分比 Label。
+
+## 9. 字体家族设置（noctalia 风格）
+
+- fontconfig 枚举：`FcInitLoadConfigAndFonts` + `FcFontList` 取 `FC_FAMILY`，去重排序，首位"系统默认"。
+- 选择后存 `config.toml` 的 `font_family`，`renderer.setTextFontFamily(...)` + 重建。
+- 启动时按配置设置字体，空值用 `text::resolveFontFamily("")`（系统 GTK 字体）。
+
+## 10. 列表/网格布局
+
+- 行/瓦片用 `StretchArea` 铺满槽位（`InputArea` 不会 arrange 子节点）。
+- 列表：scroll viewport 四边 padding 8；行内 paddingH 8；行背景满宽。
+- 网格：scroll viewport 四边 padding 8；**不要再加左右 padding**；cell = icon + 24（gap 8，cell 内图标居中）。
+- 选中项：`PrimaryContainer` 背景；hover 只改未选中项（用户要求选中项 hover 不变色）。
+
+## 11. 窗口装饰
+
+- 自实现 xdg-decoration（`decoration.cpp`），默认 `use_ssd = true`（照 luciole），安装窗口强制 ClientSide。
+- 启动日志打印 `appimage-manager: xdg-decoration available` 与 `decoration mode = ...`，用于确认合成器是否给 SSD。
+
+## 12. 安装页
+
+- 安装完成后点"运行"：启动成功即 `m_running = false` 关闭安装窗口。
+- 左侧图标：`Installer::previewIcon(info)`（复用 `iconFor` 的提取/缓存），失败回退 `package` glyph。
+- `nix/package.nix` 的 wrapper PATH 必须包含 `squashfs-tools`（提取图标/desktop）与 `desktop-file-utils`。
+
+## 13. 验证与调试方法
+
+- **构建**：`scripts/build.sh`（nix-build，输出 store 路径）。强制重编抓 warning：`nix-build --check` 或在源码变化后正常构建。
+- **隔离运行**：`scripts/verify-ui.sh <manager|settings|install>`：临时 HOME/XDG，启动 2 秒后 `grim -o DP-1` 截图，结束后清理。
+- **桌面启动的日志**：systemd unit 带 PrivateTmp，日志在进程私有 /tmp：
+  ```bash
+  for PID in $(pgrep -f "appimage-manager-0.1.0/bin"); do
+    ls /proc/$PID/root/tmp/aim-debug.log
+  done
+  ```
+  读 `cat /proc/<pid>/root/tmp/aim-debug.log`。本机 umbriel 不接受 wlr-virtual-pointer 注入（坐标换算、逻辑/物理尺寸、保持连接都试过），点击/hover 类只能让用户部署后操作，或加临时 `AIM_TEST_HOVER` 钩子本地模拟。
+- **截图**：`grim -o DP-1 file.png`（本机 DP-1 3840×2160，fractional scale 1.6）。
+- **临时调试钩子**：在 `prepareFrame` 里按环境变量设置 `m_pointerX/Y` + `dispatcher->pointerEnter`，验证完必须删除并重新构建（用户会看到调试代码）。
+
+## 14. 用户偏好
+
+- 中文回复，先给证据（截图/日志/构建 hash），不要说"应该可以"。
+- UI 改动一律先参考 luciole/noctalia 的现成实现，不要自创。
+- 部署：本仓库是 flake，消费方用输入或 tack pin 引用；系统切换由消费方仓库执行（需要用户执行）。
+
+## 15. 拆分与独立设置窗口（2026-12）
+
+- 类声明移到 `application.h` 后按 `config` / `manager_page` / `settings_page` / `install_page` 拆文件；
+  默认参数只留在声明，函数块提取用括号计数。
+- 设置页改为第二进程 `--settings` 窗口；`main` 必须先识别它再调用 `runCli`（否则 asset roots 二次初始化抛错）。
+  主窗口每秒检查 `config.toml` mtime 热重载，`applyConfigToUi()` 里不重建窗口装饰。
+- 运行时切换「系统标题栏」用 `DecorationManager::setMode()`；重建 decoration 对象会触发
+  `xdg_toplevel_decoration must not have a buffer at creation`。
+- 布局切换动画依赖应用持有的 `AnimationManager`，必须同时挂到 `Surface` 和场景根节点。
+- 右键菜单紧凑：`contentScale = 0.85` + `textScale = 1/0.85`（只缩行高、不缩字体），无阴影/无边框。
+- 卸载只把 AppImage 本体进回收站，desktop/图标/PATH 链接永久删除。
+
+详细数值和步骤见 `skills/luciole-ui-parity.md` 与 `skills/window-modes-and-hot-reload.md`。
+
+## 16. 可用性修复（2026-12）
+
+- **安装窗口一闪而过**：`runCli()` 原先先 `paths::setAssetRoots()` 再判断首参是否命令，于是
+  `appimage-manager xxx.AppImage` 由 CLI 配了 asset roots，GUI 再配一次抛
+  `asset roots must be configured once before any asset lookup`。修复：命令判定前移到
+  `setAssetRoots` 之前，非命令直接返回 -1（`cli.cpp`）。
+- 设置窗口「系统标题栏」开关不再调用 `DecorationManager::apply()`：设置窗口永远 CSD，
+  主窗口通过 config 轮询 + `setMode()` 跟随，不再重建 buffer 后的 decoration 对象。
+- 安装成败状态存 `m_installMessage` / `m_installFailed`，由 `buildInstallUi()` 派生；
+  apps-dir watcher 重建后仍保留，不再被「将复制到…」文案覆盖。
+- 安装改为 `InstallJob` 工作线程（与拖放安装共用），`m_installJob != nullptr` 时按钮禁用。
+- 网格列数由 `gridColumnsFor(width, iconSize)` 计算；`prepareFrame()` 检测列数变化后重建，
+  窗口拉宽不再留白。
+- 工具栏新增「检查全部更新 / 安装全部更新」：`BatchJob` 单线程顺序执行，与 `UpdateJob` 互斥。
+- 图标负缓存：提取失败写 `~/.cache/appimage-manager/icons/<slug>.none`，AppImage mtime
+  不变就不再重复解包。
+- 拖放接受多个 AppImage；`deliverDrop()` 轮询上限降为 100×5ms，等待中继续 flush。
+- 设置搜索会隐藏没有命中行的整张卡片；三个设置页各有独立滚动位置。

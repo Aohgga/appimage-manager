@@ -1,0 +1,415 @@
+#pragma once
+
+#include "app/app.h"
+#include "app/config.h"
+#include "app/decoration.h"
+#include "app/deferred_call_poll_source.h"
+#include "app/dnd.h"
+#include "app/installer.h"
+#include "app/log.h"
+#include "app/main_loop.h"
+#include "app/timer_poll_source.h"
+#include "core/files/resource_paths.h"
+#include "core/input/key_modifiers.h"
+#include "core/ui_phase.h"
+#include "core/ui_strings.h"
+#include "i18n/i18n.h"
+#include "render/animation/animation_manager.h"
+#include "render/codecs/codecs.h"
+#include "render/core/color.h"
+#include "render/gl_shared_context.h"
+#include "render/animation/motion_service.h"
+#include "render/render_context.h"
+#include "render/scene/tooltip_content.h"
+#include "render/scene/input_dispatcher.h"
+#include "render/text/system_font.h"
+#include "ui/builders.h"
+#include "ui/controls/button.h"
+#include "ui/controls/context_menu_popup.h"
+#include "ui/controls/flex.h"
+#include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
+#include "ui/controls/input.h"
+#include "ui/controls/label.h"
+#include "ui/controls/progress_bar.h"
+#include "ui/controls/scroll_view.h"
+#include "ui/controls/select_dropdown_popup.h"
+#include "ui/controls/segmented.h"
+#include "ui/controls/separator.h"
+#include "ui/controls/slider.h"
+#include "ui/controls/spacer.h"
+#include "ui/controls/toggle.h"
+#include "ui/palette.h"
+#include "ui/style.h"
+#include "wayland/text_input_service.h"
+#include "wayland/toplevel_surface.h"
+#include "wayland/key_repeat_poll_source.h"
+#include "wayland/wayland_connection.h"
+#include "wayland/wayland_seat.h"
+#include <fontconfig/fontconfig.h>
+#include <gio/gio.h>
+#include <glib.h>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <exception>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
+
+namespace aim {
+
+// InputArea is a pure hit-test wrapper with no layout, so a wrapped row keeps its
+// content width instead of the slot width. This variant sizes and lays out its child
+// exactly like the flex slot it was given.
+class StretchArea : public InputArea {
+public:
+  float areaWidth = 0.0F;
+  float areaHeight = 0.0F;
+
+  // Which child defines the measured size. Extra children (the progress fill behind the
+  // row) are drawn underneath and must not contribute to it.
+  void setMeasureChild(Node* child) { m_measureChild = child; }
+
+protected:
+  LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override {
+    float width = areaWidth;
+    float height = areaHeight;
+    Node* child = m_measureChild;
+    if (child == nullptr && !children().empty()) {
+      child = children().front().get();
+    }
+    if (child != nullptr) {
+      const auto measured = child->measure(renderer, LayoutConstraints::unconstrained());
+      if (width <= 0.0F) {
+        width = measured.width;
+      }
+      if (height <= 0.0F) {
+        height = measured.height;
+      }
+    }
+    return constraints.constrain(LayoutSize{.width = width, .height = height});
+  }
+
+  void doArrange(Renderer& renderer, const LayoutRect& rect) override {
+    setPosition(rect.x, rect.y);
+    setSize(rect.width, rect.height);
+    for (const auto& child : children()) {
+      if (!child->visible()) {
+        continue;
+      }
+      child->arrange(renderer, LayoutRect{.x = 0.0F, .y = 0.0F, .width = rect.width, .height = rect.height});
+      // ProgressBar has no doArrange of its own; Node::arrange does not assign a size.
+      if (auto* progress = dynamic_cast<ProgressBar*>(child.get()); progress != nullptr) {
+        progress->setSize(rect.width, rect.height);
+      }
+    }
+  }
+
+private:
+  Node* m_measureChild = nullptr;
+};
+
+class Application {
+public:
+  explicit Application(std::optional<std::string> path, bool settingsOnly = false);
+
+  int run();
+
+private:
+  void openSettingsWindow();
+  void applyConfigToUi();
+
+public:
+
+private:
+  void rebuildUi();
+
+  // The strip's draggable area: press inside it and the compositor takes over the move.
+  std::unique_ptr<InputArea> dragArea(std::unique_ptr<Node> content, float height = 40.0F);
+
+  std::unique_ptr<Node> windowTitle(const std::string& glyph, const std::string& title);
+
+  std::unique_ptr<Node> windowButtons(bool dialog);
+
+  // One settings row: title + description on the left, control on the right.
+  // Registered so the settings search can hide non-matching rows.
+  std::unique_ptr<Node> settingsRow(
+      const std::string& title, const std::string& description, std::unique_ptr<Node> control
+  );
+
+  // A settings card. Registered so the search can hide a card whose rows all vanish.
+  std::unique_ptr<Flex> settingsCard(const std::string& title, std::unique_ptr<Node> body);
+
+  std::unique_ptr<Node> windowStrip(
+      std::unique_ptr<Node> prefix, std::unique_ptr<Node> title, bool dialog,
+      std::unique_ptr<Node> actions = nullptr
+  );
+
+  std::unique_ptr<Flex> roundedBody();
+
+  std::unique_ptr<InputArea> hoverArea(
+      std::unique_ptr<Node> content, Flex* surface, float height, bool selected, float width,
+      const std::string& slug, ProgressBar** progress_out
+  );
+
+  static std::string foldCase(std::string_view value);
+
+  void sortApps();
+
+  static bool matchesQuery(const InstalledApp& app, const std::string& query);
+
+  void applyFilter();
+
+  const InstalledApp* selectedApp() const;
+
+  void moveSelection(int delta);
+
+  void focusSearch();
+
+  void openAppMenu(const InstalledApp& app, float x, float y, std::uint32_t serial);
+
+  void appMenuAction(const InstalledApp& app, std::int32_t id);
+
+  static bool canUpdate(const InstalledApp& app);
+
+  bool isUpdating(const std::string& slug) const;
+
+  // A rebuild recreates the rows, so the live download's progress has to be put back
+  // on top of the freshly built ones.
+  void restoreUpdateProgress();
+
+  void startUpdateCheck(const InstalledApp& app);
+
+  void startUpdate(const InstalledApp& app);
+
+  // Network work runs on a worker thread so the menu, hover and progress bar stay live.
+  void startUpdateJob(const InstalledApp& app, bool download);
+
+  void pollUpdateJob();
+
+  // Toolbar action: check every installable image, then install every found update.
+  // One worker thread, so the usual "one update at a time" rule still holds.
+  void checkAllUpdates();
+
+  void applyAllUpdates();
+
+  void pollBatchJob();
+
+  static void launchFileOrFolder(const std::filesystem::path& path);
+
+  // A dropped AppImage opens the install window, like xdg-open does.
+  void handleDrop(const std::vector<std::filesystem::path>& paths);
+
+  // With "install dropped files directly" enabled, skip the install dialog.
+  void startDirectInstall(const std::vector<std::filesystem::path>& paths);
+
+  void pollInstallJob();
+
+  // Single click selects, double click opens, like luciole's DoubleClick activation.
+  void handleAppClick(const InstalledApp& app, std::uint32_t time);
+
+  std::unique_ptr<Node> appIcon(const InstalledApp& app, float size);
+
+  static std::vector<TooltipRow> appTooltipRows(const InstalledApp& app);
+
+  std::unique_ptr<Node> appRow(const InstalledApp& app);
+
+  std::unique_ptr<Node> appTile(const InstalledApp& app, float width, float height);
+
+  std::unique_ptr<Node> buildListContent();
+
+  std::unique_ptr<Node> buildGridContent();
+
+  // Column count for a grid of this width; the grid follows window resizes.
+  static int gridColumnsFor(float width, float iconSize);
+
+  // Noctalia applies font scale on the render target of the surface and rebuilds the scene.
+  void applyTextScale();
+
+  void refreshManager(const std::string& notice = {});
+
+  void openAppsDir();
+
+  void requestUninstall(const InstalledApp& app);
+
+  void cancelUninstall();
+
+  void uninstallApp(const InstalledApp& app);
+
+  void buildManagerUi();
+
+  const char* settingsPageKey() const;
+
+  void applySettingsFilter();
+
+  void resetSettings();
+
+  std::unique_ptr<Node> navButton(const std::string& text, const std::string& glyph, int page);
+
+  std::vector<std::string> fontOptions();
+
+  std::size_t languageIndex() const;
+
+  std::size_t fontSelection() const;
+
+  void buildSettingsUi();
+
+  void buildInstallUi();
+
+  void prepareFrame();
+
+  void updateTooltip(Renderer& renderer);
+
+  void pollPalette();
+
+  bool insideDragArea(const InputArea* area) const;
+
+  void keyboardEvent(const KeyboardEvent& event);
+
+  void pointerEvent(const PointerEvent& event);
+
+  void install(InstallMode mode);
+
+  void launchApp(const InstalledApp& app);
+
+  std::optional<std::string> m_path;
+  AppConfig m_config;
+  Installer m_installer;
+  std::optional<AppImageInfo> m_info;
+  std::vector<InstalledApp> m_apps;
+  bool m_installed = false;
+  bool m_pendingRefresh = false;
+  bool m_settingsView = false;
+  std::optional<InstalledApp> m_confirmUninstall;
+  std::string m_selectedSlug;
+  std::string m_lastClickSlug;
+  std::uint32_t m_lastClickTime = 0;
+  std::string m_notice;
+  std::chrono::steady_clock::time_point m_noticeDeadline{};
+  bool m_running = true;
+  int m_settingsPage = 0;
+  std::uint32_t m_lastStripPress = 0;
+  std::string m_installDirEdit;
+  RenderContext* m_renderer = nullptr;
+  std::unique_ptr<AnimationManager> m_animations;
+  DecorationManager m_decoration;
+  WaylandConnection* m_connection = nullptr;
+  std::unique_ptr<SelectDropdownPopup> m_dropdown;
+  std::unique_ptr<ContextMenuPopup> m_contextMenu;
+  std::unique_ptr<DropReceiver> m_drop;
+  std::unique_ptr<TextInputService> m_textInput;
+  struct UpdateJob {
+    std::string slug;
+    bool download = false;
+    std::atomic<float> progress{0.0F};
+    std::atomic<bool> done{false};
+    std::atomic<bool> cancel{false};
+    bool ok = false;
+    bool has_update = false;
+    UpdateInfo info;
+    std::string error;
+  };
+
+  struct InstallJob {
+    std::atomic<bool> done{false};
+    bool ok = false;
+    std::string name;
+    std::string error;
+    std::filesystem::path appimage;
+    std::filesystem::path desktop;
+  };
+
+  std::string m_searchText;
+  Input* m_searchInput = nullptr;
+  std::map<std::string, UpdateInfo> m_updates;
+
+  struct BatchJob {
+    std::atomic<bool> done{false};
+    std::atomic<int> processed{0};
+    int total = 0;
+    bool download = false;
+    bool ok = true;
+    int updated = 0;
+    std::string error;
+    std::vector<std::pair<std::string, UpdateInfo>> updates;
+  };
+
+  std::unique_ptr<BatchJob> m_batchJob;
+  std::thread m_batchThread;
+  std::unique_ptr<UpdateJob> m_updateJob;
+  std::thread m_updateThread;
+  std::unique_ptr<InstallJob> m_installJob;
+  std::thread m_installThread;
+  float m_updateProgress = 0.0F;
+  bool m_animateLayout = false;
+  Node* m_layoutAnimationTarget = nullptr;
+  std::map<std::string, ProgressBar*> m_progressBars;
+  std::map<std::string, Flex*> m_rowSurfaces;
+  Flex* m_listHost = nullptr;
+  Node* m_emptyHint = nullptr;
+  std::vector<std::pair<std::string, Node*>> m_rowNodes;
+  std::vector<std::string> m_visibleSlugs;
+  // The grid is built for this many columns; a resize that changes it rebuilds the list.
+  int m_gridColumns = 0;
+  ScrollViewState m_listScrollState{};
+  std::uint32_t m_windowWidth = 0;
+  std::uint32_t m_windowHeight = 0;
+  Node* m_tooltipNode = nullptr;
+  Label* m_tooltipLabel = nullptr;
+  const InputArea* m_tooltipTarget = nullptr;
+  bool m_tooltipVisible = false;
+  bool m_pointerInside = false;
+  Flex* m_tooltipTable = nullptr;
+  std::vector<Flex*> m_tooltipRows;
+  std::vector<Label*> m_tooltipKeys;
+  std::vector<Label*> m_tooltipValues;
+  std::chrono::steady_clock::time_point m_tooltipSince{};
+  ScrollViewState m_settingsScrollStates[3]{};
+  std::string m_settingsQuery;
+  Input* m_settingsSearch = nullptr;
+  std::vector<std::pair<std::string, Node*>> m_settingsRowNodes;
+  std::vector<Node*> m_settingsCards;
+  std::vector<std::string> m_fontFamilies;
+  float m_pointerX = 0.0F;
+  float m_pointerY = 0.0F;
+  Flex* m_rootFlex = nullptr;
+  Flex* m_body = nullptr;
+  InputArea* m_dragArea = nullptr;
+  std::unique_ptr<ToplevelSurface> m_surface;
+  std::unique_ptr<InputDispatcher> m_dispatcher;
+  std::unique_ptr<Node> m_root;
+  Label* m_status = nullptr;
+  Button* m_install = nullptr;
+  Button* m_keep = nullptr;
+  Button* m_cancel = nullptr;
+  Button* m_run = nullptr;
+  std::optional<InstalledApp> m_installedApp;
+  // Persists across the apps-directory watcher's rebuild; cleared on the next install.
+  std::string m_installMessage;
+  bool m_installFailed = false;
+  Label* m_count = nullptr;
+  Label* m_opacityValue = nullptr;
+  Label* m_radiusValue = nullptr;
+  Label* m_scaleValue = nullptr;
+  bool m_settingsOnly = false;
+  std::filesystem::file_time_type m_configMtime{};
+  std::filesystem::file_time_type m_paletteMtime{};
+  std::filesystem::file_time_type m_appsDirMtime{};
+};
+
+} // namespace aim
