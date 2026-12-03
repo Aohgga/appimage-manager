@@ -1051,20 +1051,7 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   );
   frame->setStyleRadius(Style::radiusLg);
   Flex* card_surface = frame.get();
-  const auto set_frame_hover = [this, card_surface, selected](bool hovered) {
-    if (selected) {
-      card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-    } else if (hovered) {
-      card_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
-    } else {
-      card_surface->clearFill();
-    }
-    m_surface->requestRedraw();
-  };
-  for (auto* button : {run_ptr, trash_ptr, info_ptr}) {
-    button->setOnEnter([set_frame_hover] { set_frame_hover(true); });
-    button->setOnLeave([set_frame_hover] { set_frame_hover(false); });
-  }
+  auto* frame_ptr = frame.get();
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(frame), card_surface, height, selected, width, app.slug, &progress_bar);
   area->setOnEnter([this, card_surface, selected](const InputArea::PointerData&) {
@@ -1073,7 +1060,12 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
     );
     m_surface->requestRedraw();
   });
-  area->setOnLeave([this, card_surface, selected] {
+  area->setOnLeave([this, frame_ptr, card_surface, selected] {
+    // The pointer moving from the frame onto one of its buttons still leaves the
+    // area (the button is the new hit target); keep the frame lit in that case.
+    if (Node::hitTest(frame_ptr, m_pointerX, m_pointerY) != nullptr) {
+      return;
+    }
     if (selected) {
       card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
     } else {
