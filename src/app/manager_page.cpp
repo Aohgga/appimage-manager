@@ -67,8 +67,25 @@ std::unique_ptr<InputArea> Application::hoverArea(
   }
   area->addChild(std::move(content));
   if (interactive_hover) {
-    // Highlighting is driven by updateHoverFromPointer() only; mixing it with
-    // enter/leave callbacks made the background flash on every pointer move.
+    // Same enter/leave behavior for list rows and grid tiles.
+    area->setOnEnter([this, surface, selected, slug](const InputArea::PointerData&) {
+      if (isUpdating(slug)) {
+        return;
+      }
+      if (!selected) {
+        surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+      }
+      m_surface->requestRedraw();
+    });
+    area->setOnLeave([this, surface, selected, slug] {
+      if (isUpdating(slug)) {
+        return;
+      }
+      if (!selected) {
+        surface->clearFill();
+      }
+      m_surface->requestRedraw();
+    });
   }
   return area;
 }

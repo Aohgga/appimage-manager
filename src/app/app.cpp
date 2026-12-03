@@ -1080,7 +1080,6 @@ std::string Application::foldCase(std::string_view value){
       break;
     case PointerEvent::Type::Motion:
       m_dispatcher->pointerMotion(x, y, event.serial);
-      updateHoverFromPointer();
       break;
     case PointerEvent::Type::Button:
       m_dispatcher->pointerButton(x, y, event.button, event.pressed, event.serial, event.time, event.touch);
