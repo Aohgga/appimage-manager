@@ -240,3 +240,27 @@
   `pollUpdateJob` 进度按 slug `notifyItemChanged()`；构建后按选中项 `scrollToIndex()`。
 - 验证：3 个假 AppImage 的列表/网格截图正常；构建 + 单元测试通过。滚动/hover/右键/拖放
   无法在 umbriel 下自动化（不接受虚拟指针），按上面清单人工验证。
+
+## 22. bwrap 沙箱（2026-12）
+
+- 默认关闭；全局 `sandbox`/`sandbox_network` + 每应用 `sandbox/<slug>.toml` 覆盖。
+  `writeLauncher()` 在 exec 前加 bwrap 参数，镜像/参数照旧。
+- 基础参数：`--cap-drop ALL --ro-bind / / --tmpfs /etc（宿主 /etc 条目逐个只读挂入）
+  --dev-bind /dev /dev --proc /proc --tmpfs /tmp --bind $HOME $HOME
+  --bind $XDG_RUNTIME_DIR --die-with-parent --new-session [--unshare-net]`。
+- NixOS 需 FHS 库环境：从 PATH 里的 `appimage-run` 脚本读出
+  `*-appimage-run-*-fhsenv-rootfs` 路径（脚本里硬编码），把该 rootfs 的 `/usr`、`/bin`、
+  `/lib64` 等覆盖到宿主只读根上，直接执行镜像——不再嵌套调用 appimage-run。
+  非 NixOS（direct 构建）直接用宿主 FHS。
+- 踩坑：
+  1. `--ro-bind /etc /etc` 自绑是 no-op，NixOS 的 /etc 是独立 btrfs 子挂载，递归
+     `--ro-bind / /` 后仍然可写；`--dir` 做的中转目录 bwrap 预解析时不存在，报
+     "Can't find source path"。最终用 `--tmpfs /etc` + 宿主条目 ro-bind。
+  2. 测试 HOME 在 /tmp 下会与 `--tmpfs /tmp` 冲突（镜像路径不可见），真实 HOME
+     在 /home|/root 无此问题。
+  3. appimage-run 自身也是 bwrap；沙箱启用时必须自己提供 FHS，否则内层会覆盖外层
+     的 /etc 私有化。
+- 验证：探针 AppImage 输出 HOME 正确、HOME 可写、FHS=yes、NET=down（network=false），
+  宿主 `/etc` 无残留；关闭沙箱后 NET=up。
+- 限制：依赖 `bubblewrap`（module 已提供）；NixOS 上需要 `appimage-run` 在 PATH 中以
+  发现 FHS rootfs；沙箱内 /etc 是私有 tmpfs，写入不落宿主但也不会持久化。
