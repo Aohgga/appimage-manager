@@ -502,6 +502,9 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
   std::error_code error;
   if (state.config) {
     std::filesystem::create_directories(root / "config", error);
+    std::filesystem::create_directories(root / "cache", error);
+    std::filesystem::create_directories(root / "share", error);
+    std::filesystem::create_directories(root / "state", error);
   }
   if (state.home) {
     std::filesystem::create_directories(root / "home", error);
@@ -1303,7 +1306,6 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     IsolationState effective = state;
     if (sandbox.enabled) {
       effective.config = true;
-      effective.home = true;
     }
     const LaunchConfig launch = loadLaunchConfig(app.appimagePath.stem().string());
     for (const auto& entry : launch.env) {
@@ -1315,19 +1317,12 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     }
     const auto root = sandboxRoot(app.appimagePath);
     if (effective.config) {
+      // HOME stays real; only the XDG dirs move into the hidden directory.
       file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
-      file << "mkdir -p \"$XDG_CONFIG_HOME\"\n";
-    } else if (effective.home) {
-      // Only HOME is isolated: keep the real config dir. Capture it before HOME
-      // changes, otherwise the app would write into home/.config.
-      file << "real_config_dir=\"${XDG_CONFIG_HOME:-$HOME/.config}\"\n";
-      file << "export XDG_CONFIG_HOME=\"$real_config_dir\"\n";
-    }
-    if (effective.home) {
-      file << "export HOME=" << shellQuote((root / "home").string()) << "\n";
-      file << "export XDG_DATA_HOME=" << shellQuote((root / "share").string()) << "\n";
       file << "export XDG_CACHE_HOME=" << shellQuote((root / "cache").string()) << "\n";
-      file << "mkdir -p \"$HOME\" \"$XDG_DATA_HOME\" \"$XDG_CACHE_HOME\"\n";
+      file << "export XDG_DATA_HOME=" << shellQuote((root / "share").string()) << "\n";
+      file << "export XDG_STATE_HOME=" << shellQuote((root / "state").string()) << "\n";
+      file << "mkdir -p \"$XDG_CONFIG_HOME\" \"$XDG_CACHE_HOME\" \"$XDG_DATA_HOME\" \"$XDG_STATE_HOME\"\n";
     }
     const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
     if (sandbox.enabled) {
@@ -1401,22 +1396,6 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     }
     image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
 #endif
-    if (sandbox.enabled) {
-      // Strict mode hides the rest of the real home; the normal mode bridges the
-      // common user folders so browsers can still download to ~/Downloads etc.
-      const std::string real_home = g_get_home_dir();
-      const auto real = std::filesystem::path(real_home);
-      for (const char* name : {"Downloads", "Documents", "Pictures", "Videos", "Music", "Desktop"}) {
-        std::error_code entry_error;
-        const auto source = real / name;
-        if (!std::filesystem::is_directory(source, entry_error)) {
-          continue;
-        }
-        const bool writable = std::string(name) == "Downloads";
-        sandbox_prefix += (writable ? " --bind " : " --ro-bind-try ") + shellQuote(source.string()) + " " +
-            shellQuote((root / "home" / name).string());
-      }
-    }
     sandbox_prefix += " ";
     file << "exec " << sandbox_prefix << image_command << "\n";
     file.close();

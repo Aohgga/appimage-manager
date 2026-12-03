@@ -253,24 +253,6 @@ void Application::buildDetailsUi(){
           )
       ),
       settingsRow(
-          i18n::tr("details.isolate-home"), i18n::tr("details.isolate-home.desc"),
-          ui::row(
-              {.justify = FlexJustify::End, .width = 180.0F},
-              ui::toggle(
-                  {
-                      .checked = isolation.home,
-                      .onChange = [this, app](bool value) {
-                        auto state = m_installer.isolationFor(app);
-                        state.home = value;
-                        m_installer.setIsolation(app, state);
-                        m_pendingRefresh = true;
-                        m_surface->requestLayout();
-                      },
-                  }
-              )
-          )
-      ),
-      settingsRow(
           i18n::tr("details.sandbox"), i18n::tr("details.sandbox.desc"),
           ui::row(
               {.justify = FlexJustify::End, .width = 180.0F},
