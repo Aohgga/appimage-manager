@@ -209,14 +209,18 @@ sudo ninja -C build install   # 前缀默认 /usr/local
 
 ```bash
 appimage-manager install [--keep-both] <file.AppImage>
+appimage-manager install --url <URL> [--sha256 <hex>]
 appimage-manager uninstall <file.AppImage|slug>
 appimage-manager list [--json]
+appimage-manager export <slug> <dir>
 appimage-manager update-check
 appimage-manager update [--all] [<file.AppImage|slug>]
 appimage-manager --is-installed <file.AppImage>
 appimage-manager --version
 appimage-manager --help
 ```
+
+`install --url` 下载到 `$XDG_CACHE_HOME/appimage-manager/downloads/`，给了 `--sha256` 就校验；`export` 把 AppImage、desktop 条目和图标复制到指定目录。
 
 不带参数启动管理器窗口；带 AppImage 路径打开安装窗口；`--settings` 打开独立设置窗口。
 

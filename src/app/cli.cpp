@@ -89,8 +89,10 @@ void printUsage() {
   std::printf("%s", i18n::tr("cli.usage.install-window").c_str());
   std::printf(
       "  appimage-manager install [--keep-both] <file.AppImage>\n"
+      "  appimage-manager install --url <URL> [--sha256 <hex>]\n"
       "  appimage-manager uninstall <file.AppImage|slug>\n"
       "  appimage-manager list [--json]\n"
+      "  appimage-manager export <slug> <dir>\n"
       "  appimage-manager update-check\n"
       "  appimage-manager update [--all] [<file.AppImage|slug>]\n"
       "  appimage-manager --is-installed <file.AppImage>\n"
@@ -101,11 +103,17 @@ void printUsage() {
 
 int commandInstall(Installer& installer, int argc, char** argv) {
   std::string file;
+  std::string url;
+  std::string sha256;
   bool keep_both = false;
   for (int index = 2; index < argc; ++index) {
     const std::string arg = argv[index];
     if (arg == "--keep-both") {
       keep_both = true;
+    } else if (arg == "--url" && index + 1 < argc) {
+      url = argv[++index];
+    } else if (arg == "--sha256" && index + 1 < argc) {
+      sha256 = argv[++index];
     } else if (!arg.empty() && arg.front() == '-') {
       std::fprintf(stderr, i18n::tr("cli.unknown-option").c_str(), arg.c_str());
       return 2;
@@ -113,9 +121,35 @@ int commandInstall(Installer& installer, int argc, char** argv) {
       file = arg;
     }
   }
-  if (file.empty()) {
+  if (file.empty() && url.empty()) {
     std::fputs(i18n::tr("cli.missing-path").c_str(), stderr);
     return 2;
+  }
+  if (!url.empty()) {
+    std::string name = url;
+    const auto slash = name.rfind('/');
+    if (slash != std::string::npos) {
+      name = name.substr(slash + 1);
+    }
+    const auto query = name.find('?');
+    if (query != std::string::npos) {
+      name = name.substr(0, query);
+    }
+    constexpr std::string_view kAppImageSuffix = ".AppImage";
+    if (name.size() < kAppImageSuffix.size() ||
+        name.compare(name.size() - kAppImageSuffix.size(), kAppImageSuffix.size(), kAppImageSuffix) != 0) {
+      name += kAppImageSuffix;
+    }
+    const auto download =
+        std::filesystem::path(g_get_user_cache_dir()) / "appimage-manager" / "downloads" / name;
+    std::error_code download_error;
+    std::filesystem::create_directories(download.parent_path(), download_error);
+    std::string error;
+    if (!downloadFile(url, download, sha256, error)) {
+      std::fprintf(stderr, "%s\n", error.c_str());
+      return 1;
+    }
+    file = download.string();
   }
 
   std::string error;
@@ -269,6 +303,25 @@ int commandUpdate(Installer& installer, int argc, char** argv) {
   return failures == 0 ? 0 : 1;
 }
 
+int commandExport(Installer& installer, int argc, char** argv) {
+  if (argc < 4) {
+    std::fputs(i18n::tr("cli.export-usage").c_str(), stderr);
+    return 2;
+  }
+  const auto app = findInstalled(installer, argv[2]);
+  if (!app.has_value()) {
+    std::fprintf(stderr, i18n::tr("cli.not-found").c_str(), argv[2]);
+    return 1;
+  }
+  std::string error;
+  if (!installer.exportApp(*app, argv[3], error)) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return 1;
+  }
+  std::printf("%s\n", argv[3]);
+  return 0;
+}
+
 int commandIsInstalled(Installer& installer, int argc, char** argv) {
   if (argc < 3) {
     std::fputs(i18n::tr("cli.missing-path").c_str(), stderr);
@@ -298,10 +351,11 @@ int runCli(int argc, char** argv) {
   const bool is_is_installed = command == "--is-installed";
   const bool is_update_check = command == "update-check";
   const bool is_update = command == "update";
+  const bool is_export = command == "export";
   const bool is_version = command == "--version" || command == "-V";
   const bool is_help = command == "--help" || command == "-h" || command == "help";
   if (!is_version && !is_help && !is_install && !is_uninstall && !is_list && !is_is_installed && !is_update_check &&
-      !is_update) {
+      !is_update && !is_export) {
     // Not a command: the first argument is an AppImage path for the install window.
     // Return before configuring the asset roots; the GUI configures them itself and a
     // second setAssetRoots() after an asset lookup aborts the process.
@@ -336,6 +390,9 @@ int runCli(int argc, char** argv) {
   }
   if (is_update) {
     return commandUpdate(installer, argc, argv);
+  }
+  if (is_export) {
+    return commandExport(installer, argc, argv);
   }
   if (is_list) {
     bool json = false;

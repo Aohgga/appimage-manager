@@ -165,5 +165,10 @@
   "notice.isolation-disabled": "已关闭隔离，重启应用恢复原配置",
   "error.not-appimage": "不是有效的 AppImage（缺少 ELF 运行时）",
   "manager.batch-checking": "检查中",
-  "manager.batch-updating": "更新中"
+  "manager.batch-updating": "更新中",
+  "settings.clear-icon-cache": "图标缓存",
+  "settings.clear-icon-cache.desc": "删除已提取的图标；下次刷新列表时重新提取。",
+  "settings.clear": "清理",
+  "update.sha256-failed": "SHA-256 校验失败",
+  "cli.export-usage": "用法：appimage-manager export <slug> <dir>\n"
 }

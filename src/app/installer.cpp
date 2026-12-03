@@ -1329,6 +1329,47 @@ void Installer::syncIsolation() const {
   }
 }
 
+bool Installer::exportApp(const InstalledApp& app, const std::filesystem::path& dir, std::string& error) const {
+  error.clear();
+  std::error_code fs_error;
+  std::filesystem::create_directories(dir, fs_error);
+  if (fs_error) {
+    error = i18n::tr("error.cannot-write") + dir.string();
+    return false;
+  }
+  std::filesystem::copy_file(
+      app.appimagePath, dir / app.appimagePath.filename(), std::filesystem::copy_options::overwrite_existing,
+      fs_error
+  );
+  if (fs_error) {
+    error = i18n::tr("error.cannot-write") + dir.string();
+    return false;
+  }
+  if (!app.desktopPath.empty()) {
+    std::error_code desktop_error;
+    std::filesystem::copy_file(
+        app.desktopPath, dir / app.desktopPath.filename(), std::filesystem::copy_options::overwrite_existing,
+        desktop_error
+    );
+  }
+  const std::string slug = app.appimagePath.stem().string();
+  for (const auto& icon : {m_themeIconsDir / "hicolor" / "scalable" / "apps" / (slug + ".svg"),
+                           m_themeIconsDir / "hicolor" / "256x256" / "apps" / (slug + ".png")}) {
+    std::error_code icon_error;
+    if (std::filesystem::is_regular_file(icon, icon_error)) {
+      std::filesystem::copy_file(
+          icon, dir / icon.filename(), std::filesystem::copy_options::overwrite_existing, icon_error
+      );
+    }
+  }
+  return true;
+}
+
+void Installer::clearIconCache() const {
+  std::error_code error;
+  std::filesystem::remove_all(m_iconsDir, error);
+}
+
 bool Installer::openAppsDir() const {
   GFile* dir = g_file_new_for_path(m_appsDir.c_str());
   gchar* uri = g_file_get_uri(dir);

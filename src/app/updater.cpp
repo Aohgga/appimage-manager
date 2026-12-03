@@ -145,12 +145,12 @@ std::string readWholeFile(const std::filesystem::path& path) {
   return data;
 }
 
-std::string checksumSha1(const std::filesystem::path& path) {
+std::string checksumHex(const std::filesystem::path& path, GChecksumType type) {
   std::ifstream file(path, std::ios::binary);
   if (!file) {
     return {};
   }
-  GChecksum* checksum = g_checksum_new(G_CHECKSUM_SHA1);
+  GChecksum* checksum = g_checksum_new(type);
   if (checksum == nullptr) {
     return {};
   }
@@ -166,6 +166,10 @@ std::string checksumSha1(const std::filesystem::path& path) {
   g_checksum_free(checksum);
   return result;
 }
+
+std::string checksumSha1(const std::filesystem::path& path) { return checksumHex(path, G_CHECKSUM_SHA1); }
+
+std::string checksumSha256(const std::filesystem::path& path) { return checksumHex(path, G_CHECKSUM_SHA256); }
 
 bool sameHex(std::string_view left, std::string_view right) {
   if (left.size() != right.size()) {
@@ -478,6 +482,22 @@ std::optional<UpdateInfo> checkUpdate(
   std::error_code cleanup_error;
   std::filesystem::remove_all(temp_path, cleanup_error);
   return result;
+}
+
+bool downloadFile(
+    const std::string& url, const std::filesystem::path& path, const std::string& sha256, std::string& error
+) {
+  error.clear();
+  if (!downloadTo(url, path, error)) {
+    return false;
+  }
+  if (!sha256.empty() && !sameHex(checksumSha256(path), sha256)) {
+    std::error_code remove_error;
+    std::filesystem::remove(path, remove_error);
+    error = i18n::tr("update.sha256-failed");
+    return false;
+  }
+  return true;
 }
 
 bool downloadUpdate(

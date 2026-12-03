@@ -644,6 +644,23 @@ void Application::buildSettingsUi(){
                         )
                     )
                 )
+,
+                settingsRow(
+                    i18n::tr("settings.clear-icon-cache"), i18n::tr("settings.clear-icon-cache.desc"),
+                    ui::button(
+                        {
+                            .text = i18n::tr("settings.clear"),
+                            .glyph = "trash",
+                            .controlHeight = Style::controlHeightSm,
+                            .variant = ButtonVariant::Default,
+                            .onClick = [this] {
+                              m_installer.clearIconCache();
+                              m_pendingRefresh = true;
+                              m_surface->requestLayout();
+                            },
+                        }
+                    )
+                )
             )
         ),
         settingsCard(

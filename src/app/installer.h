@@ -116,6 +116,12 @@ public:
   // Opens the applications directory in the user's file manager.
   bool openAppsDir() const;
 
+  // Copies the image, its desktop entry and icons into `dir` (a portable export).
+  bool exportApp(const InstalledApp& app, const std::filesystem::path& dir, std::string& error) const;
+
+  // Drops the extracted-icon cache; icons are re-extracted on the next list build.
+  void clearIconCache() const;
+
 private:
   bool registerDesktop(InstalledApp& app);
 

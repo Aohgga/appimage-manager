@@ -165,5 +165,10 @@
   "notice.isolation-disabled": "Isolation disabled; restart the app to use the original config",
   "error.not-appimage": "Not a valid AppImage (missing ELF runtime)",
   "manager.batch-checking": "Checking",
-  "manager.batch-updating": "Updating"
+  "manager.batch-updating": "Updating",
+  "settings.clear-icon-cache": "Icon cache",
+  "settings.clear-icon-cache.desc": "Remove extracted icons; the next list refresh extracts them again.",
+  "settings.clear": "Clear",
+  "update.sha256-failed": "SHA-256 mismatch",
+  "cli.export-usage": "usage: appimage-manager export <slug> <dir>\n"
 }

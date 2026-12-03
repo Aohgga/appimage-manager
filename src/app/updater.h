@@ -28,6 +28,11 @@ std::optional<UpdateInfo> checkUpdate(
     const std::string& updateInformation, const std::filesystem::path& localImage, std::string& error
 );
 
+// Downloads `url` to `path`; when `sha256` is non-empty the file is verified against it.
+bool downloadFile(
+    const std::string& url, const std::filesystem::path& path, const std::string& sha256, std::string& error
+);
+
 // Downloads the new image next to localImage, verifies its SHA-1, then replaces localImage.
 // `progress` receives 0..1 while the bytes arrive; `cancel` aborts the transfer.
 bool downloadUpdate(
