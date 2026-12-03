@@ -222,6 +222,6 @@
   "details.sandbox-strict": "Strict sandbox",
   "details.sandbox-strict.desc": "Hide the rest of your home for this app",
   "details.sandbox-maps": "Custom mounts",
-  "details.sandbox-maps.desc": "source[:target][:ro], separate entries with ;",
-  "details.sandbox-maps.placeholder": "/home/me/data:/data:rw"
+  "details.sandbox-maps.desc": "source[:target][:ro], target must be under HOME or /tmp, entries separated by ;",
+  "details.sandbox-maps.placeholder": "/home/me/data:$HOME/mapped:rw"
 }
