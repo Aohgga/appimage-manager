@@ -1,6 +1,10 @@
 #include "app/installer.h"
 
 #include "app/config.h"
+
+#ifndef AIM_FHS_WRAPPER
+#define AIM_FHS_WRAPPER ""
+#endif
 #include "app/desktop_override.h"
 #include "app/sandbox.h"
 #include "app/launch_config.h"
@@ -1374,7 +1378,14 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
       }
     }
-    image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
+    const std::string fhs_wrapper = AIM_FHS_WRAPPER;
+    if (!sandbox.enabled && !fhs_wrapper.empty()) {
+      // NixOS-style build: run the image inside our own FHS environment (the same
+      // idea as appimage-run, but built from this flake).
+      image_command = shellQuote(fhs_wrapper) + " " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
+    } else {
+      image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
+    }
     if (sandbox.enabled) {
       // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
       // app its own copy so the real ~/.local/lib stays untouched.

@@ -30,7 +30,36 @@
           system: f nixpkgs.legacyPackages.${system}
         );
 
-      mkPackage = pkgs: pkgs.callPackage ./nix/package.nix { noctaliaSrc = noctalia; };
+      mkPackage =
+        pkgs:
+        let
+          fhsEnv = pkgs.buildFHSEnv {
+            name = "appimage-manager-fhs";
+            targetPkgs =
+              ps: with ps; [
+                glibc
+                libGL
+                libxkbcommon
+                wayland
+                libepoxy
+                fontconfig
+                freetype
+                cairo
+                pango
+                alsa-lib
+                dbus
+                pipewire
+                xorg.libX11
+                xorg.libXcursor
+                xorg.libXi
+                xorg.libXrandr
+              ];
+          };
+        in
+        pkgs.callPackage ./nix/package.nix {
+          noctaliaSrc = noctalia;
+          fhsWrapper = "${fhsEnv}/bin/appimage-manager-fhs";
+        };
 
       # The module is a factory so both the package and the module come from this
       # flake: users import the module and never have to add the overlay themselves.
