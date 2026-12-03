@@ -28,7 +28,7 @@
 - **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`（`zsync_delta` 开启时优先增量，见上），支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
 - **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
 - **增量更新（可选，默认关闭）**：开启后更新优先用 `zsync-rs` 以本地镜像为 seed，只下载变化的 Range；工具缺失、服务器不支持或校验失败自动回退整包下载，仍做 SHA-1 校验。
-- **bwrap 沙箱**（默认关闭）：开启后应用在 bubblewrap 中运行——宿主根只读、私有 `/tmp` 与 `/etc`（宿主配置只读挂入）、HOME 可写、可断网（`--unshare-net`）、`--cap-drop ALL`。NixOS 上自建 FHS 库环境（仿 appimage-run，不嵌套调用它），非 NixOS 直接用宿主 FHS。
+- **bwrap 沙箱**（默认关闭）：开启后应用在 bubblewrap 中运行——宿主根只读、私有 `/tmp` 与 `/etc`（宿主配置只读挂入）、可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 上自建 FHS 库环境（仿 appimage-run，不嵌套调用它），非 NixOS 直接用宿主 FHS。
 - **自定义启动**：详情窗口可给单个应用加启动参数和环境变量，写进它的启动器。
 - **桌面条目编辑**：详情窗口可改名称/描述/分类，覆盖值存 `~/.config/appimage-manager/desktop/<slug>.toml`，重建条目时生效。
 - **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `cache`）；全局默认 + 每应用右键覆盖。

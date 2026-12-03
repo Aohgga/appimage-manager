@@ -900,6 +900,17 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .onClick = [this, app] { requestUninstall(app); },
       }
   ));
+  row->addChild(ui::button(
+      {
+          .glyph = "info-circle",
+          .glyphSize = Style::baseGlyphSize,
+          .controlHeight = Style::controlHeightSm,
+          .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr("menu.details"),
+          .width = Style::controlHeightSm,
+          .onClick = [this, app] { openDetailsWindow(app); },
+      }
+  ));
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(row), row_surface, row_height, selected, 0.0F, app.slug, &progress_bar, false);
   if (!selected && hovered && !isUpdating(app.slug)) {

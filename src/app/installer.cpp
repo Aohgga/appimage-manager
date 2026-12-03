@@ -1292,6 +1292,18 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       return false;
     }
     file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
+    // Sandboxed apps always get their own config/data directory: the jail makes the
+    // rest of the filesystem read-only, so the app's own hidden dir must be writable.
+    const auto app_config = loadConfig();
+    const SandboxState sandbox = resolveSandbox(
+        app.appimagePath.stem().string(),
+        SandboxDefaults{.enabled = app_config.sandbox, .network = app_config.sandboxNetwork}
+    );
+    IsolationState effective = state;
+    if (sandbox.enabled) {
+      effective.config = true;
+      effective.home = true;
+    }
     const LaunchConfig launch = loadLaunchConfig(app.appimagePath.stem().string());
     for (const auto& entry : launch.env) {
       const auto equals = entry.find('=');
@@ -1301,27 +1313,26 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export " << entry.substr(0, equals) << "=" << shellQuote(entry.substr(equals + 1)) << "\n";
     }
     const auto root = sandboxRoot(app.appimagePath);
-    if (state.config) {
+    if (effective.config) {
       file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
       file << "mkdir -p \"$XDG_CONFIG_HOME\"\n";
-    } else if (state.home) {
+    } else if (effective.home) {
       // Only HOME is isolated: keep the real config dir. Capture it before HOME
       // changes, otherwise the app would write into home/.config.
       file << "real_config_dir=\"${XDG_CONFIG_HOME:-$HOME/.config}\"\n";
       file << "export XDG_CONFIG_HOME=\"$real_config_dir\"\n";
     }
-    if (state.home) {
+    if (effective.home) {
       file << "export HOME=" << shellQuote((root / "home").string()) << "\n";
       file << "export XDG_DATA_HOME=" << shellQuote((root / "share").string()) << "\n";
       file << "export XDG_CACHE_HOME=" << shellQuote((root / "cache").string()) << "\n";
       file << "mkdir -p \"$HOME\" \"$XDG_DATA_HOME\" \"$XDG_CACHE_HOME\"\n";
     }
     const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
-    const auto app_config = loadConfig();
-    const SandboxState sandbox = resolveSandbox(
-        app.appimagePath.stem().string(),
-        SandboxDefaults{.enabled = app_config.sandbox, .network = app_config.sandboxNetwork}
-    );
+    if (sandbox.enabled) {
+      // FUSE mounts are unreliable inside the jail; let the runtime extract instead.
+      file << "export APPIMAGE_EXTRACT_AND_RUN=1\n";
+    }
     const std::string common_mounts =
         " --dev-bind /dev /dev --proc /proc --tmpfs /tmp"
         " --bind \"$HOME\" \"$HOME\""
@@ -1341,7 +1352,8 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         // (the FHS overlay below replaces /usr).
         // /etc becomes a private tmpfs: the host config is mounted entry by entry,
         // read-only, so writes stay inside the sandbox and the host stays untouched.
-        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /usr /usr --tmpfs /etc" + common_mounts;
+        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /usr /usr --tmpfs /etc" + common_mounts +
+            " --bind " + shellQuote(root.string()) + " " + shellQuote(root.string());
         for (const auto& entry : std::filesystem::directory_iterator("/etc")) {
           const std::string name = entry.path().filename().string();
           if (name == "mtab" || name == "adjtime" || name == "lvm") {
@@ -1382,8 +1394,8 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       } else {
         // No appimage-run on PATH: keep the FHS wrapper inside the sandbox.
         sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
-                         " --ro-bind-try /nix /nix" +
-            common_mounts + net_arg + " ";
+                         " --ro-bind-try /nix /nix" + common_mounts + " --bind " + shellQuote(root.string()) + " " +
+            shellQuote(root.string()) + net_arg + " ";
         image_command = "appimage-run " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
       }
     } else {
@@ -1394,7 +1406,7 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     if (sandbox.enabled) {
       sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
                        " --ro-bind-try /nix /nix" +
-          common_mounts + net_arg + " ";
+          common_mounts + " --bind " + shellQuote(root.string()) + " " + shellQuote(root.string()) + net_arg + " ";
     }
     image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
 #endif

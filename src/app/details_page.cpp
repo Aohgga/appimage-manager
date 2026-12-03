@@ -130,9 +130,9 @@ void Application::buildDetailsUi(){
     }
   };
 
-  m_root = ui::column(
+  auto page = ui::column(
       {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
-       .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity), .fillWidth = true, .clipChildren = true},
+       .fillWidth = true},
       std::move(header),
       ui::separator({}),
       ui::row(
@@ -400,6 +400,24 @@ void Application::buildDetailsUi(){
               )
           )
       )
+  );
+
+  auto scroll = ui::scrollView(
+      {
+          .orientation = ScrollOrientation::Vertical,
+          .viewportPaddingH = Style::spaceSm,
+          .viewportPaddingV = Style::spaceSm,
+          .fillWidth = true,
+          .fillHeight = true,
+          .flexGrow = 1.0F,
+      }
+  );
+  scroll->content()->setAlign(FlexAlign::Stretch);
+  scroll->content()->addChild(std::move(page));
+  m_root = ui::column(
+      {.align = FlexAlign::Stretch, .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity),
+       .fillWidth = true, .fillHeight = true, .clipChildren = true},
+      std::move(scroll)
   );
 }
 

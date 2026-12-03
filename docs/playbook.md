@@ -277,3 +277,13 @@
   用 zsync-rs（`-i/-o` 参数相同）。nixpkgs 当前没有 `zsync-rs` 包，module 用
   `builtins.hasAttr "zsync-rs" pkgs` 判断，有才加入 PATH；否则功能自动回退整包。
 - 取消：增量期间 g_spawn_sync 阻塞 worker 线程，取消只在开始前生效；整包下载仍可取消。
+
+## 22.1 沙箱补充（2026-12）
+
+- 沙箱开启时强制 `effective.config = effective.home = true`：应用只能写自己的
+  `~/Applications/.<image>/`（launcher 里额外 `--bind <root> <root>`，否则隔离目录
+  在只读根下，fish history 之类的写入会报 EROFS）。
+- 沙箱 launcher 设置 `APPIMAGE_EXTRACT_AND_RUN=1`：FUSE 在 jail 内不可靠，解包到
+  隔离 cache。
+- 详情窗口用 ScrollView 包裹内容；列表行尾新增 info 按钮直接打开详情。
+- 已知：/etc 在沙箱内是私有 tmpfs（宿主条目只读挂入），写入不落宿主但不持久。

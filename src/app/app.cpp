@@ -195,7 +195,7 @@ constexpr std::uint32_t kBtnLeft = 0x110;
                     manager ? m_config.windowWidth : (m_settingsOnly ? 980 : (detail_window ? 640 : 560))
                 ),
                 .height = static_cast<std::uint32_t>(
-                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 760 : 320))
+                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 600 : 320))
                 ),
                 .minWidth = static_cast<std::uint32_t>(manager ? 640 : (m_settingsOnly ? 640 : 480)),
                 .minHeight = static_cast<std::uint32_t>(
