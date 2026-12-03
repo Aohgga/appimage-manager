@@ -1433,6 +1433,8 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         };
         expand_home(source);
         expand_home(target);
+        // The target may not exist on the read-only root; --dir creates the mount point.
+        sandbox_prefix += " --dir " + shellQuote(target);
         sandbox_prefix += (readonly ? " --ro-bind " : " --bind ") + shellQuote(source) + " " + shellQuote(target);
       }
     }
