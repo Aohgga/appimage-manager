@@ -1040,8 +1040,6 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   auto* run_ptr = run_button.get();
   auto* trash_ptr = trash_button.get();
   auto* info_ptr = info_button.get();
-  auto* trash_ptr = trash_button.get();
-  auto* info_ptr = info_button.get();
   auto button_column = ui::column(
       {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs},
       std::move(run_button), std::move(trash_button), std::move(info_button)
