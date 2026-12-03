@@ -1009,6 +1009,16 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .maxLines = 1,
       }
   ));
+  const auto set_card_hover = [this, card_surface, selected](bool hovered) {
+    if (selected) {
+      card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+    } else if (hovered) {
+      card_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+    } else {
+      card_surface->clearFill();
+    }
+    m_surface->requestRedraw();
+  };
   auto run_button = ui::button(
       {
           .glyph = "player-play",
@@ -1067,6 +1077,20 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   ));
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(card), card_surface, height, selected, width, app.slug, &progress_bar);
+  area->setOnEnter([this, card_surface, selected](const InputArea::PointerData&) {
+    card_surface->setFill(
+        colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
+    );
+    m_surface->requestRedraw();
+  });
+  area->setOnLeave([this, card_surface, selected] {
+    if (selected) {
+      card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+    } else {
+      card_surface->clearFill();
+    }
+    m_surface->requestRedraw();
+  });
   m_progressBars[app.slug] = progress_bar;
   m_rowSurfaces[app.slug] = card_surface;
   area->setTooltip(appTooltipRows(app));
