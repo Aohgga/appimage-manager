@@ -223,5 +223,7 @@
   "details.sandbox-strict.desc": "该应用看不到家目录的其他内容",
   "details.sandbox-maps": "自定义映射",
   "details.sandbox-maps.desc": "源路径[:目标路径][:ro]，目标需在 HOME 或 /tmp 下，多条用 ; 分隔",
-  "details.sandbox-maps.placeholder": "/home/aohg/data:$HOME/mapped:rw"
+  "details.sandbox-maps.placeholder": "/home/aohg/data:$HOME/mapped:rw",
+  "details.terminal-mode": "终端专用配置",
+  "details.terminal-mode.desc": "终端自身配置隔离，里面启动的 shell 使用真实配置"
 }

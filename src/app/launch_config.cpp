@@ -31,6 +31,8 @@ LaunchConfig loadLaunchConfig(const std::string& slug) {
       if (!value.empty()) {
         config.env.push_back(value);
       }
+    } else if (key == "terminal") {
+      config.terminal = value == "true";
     }
   }
   return config;
@@ -39,7 +41,7 @@ LaunchConfig loadLaunchConfig(const std::string& slug) {
 bool saveLaunchConfig(const std::string& slug, const LaunchConfig& config) {
   const auto path = launchConfigPath(slug);
   std::error_code error;
-  if (config.args.empty() && config.env.empty()) {
+  if (config.args.empty() && config.env.empty() && !config.terminal) {
     std::filesystem::remove(path, error);
     return true;
   }
@@ -55,6 +57,9 @@ bool saveLaunchConfig(const std::string& slug, const LaunchConfig& config) {
     }
     for (const auto& env : config.env) {
       file << "env = " << env << "\n";
+    }
+    if (config.terminal) {
+      file << "terminal = true\n";
     }
     file.close();
     if (!file) {

@@ -1329,6 +1329,31 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export AIM_ISOLATED_DIR=" << shellQuote(root.string()) << "\n";
       file << "mkdir -p \"$XDG_CONFIG_HOME\" \"$XDG_CACHE_HOME\" \"$XDG_DATA_HOME\" \"$XDG_STATE_HOME\"\n";
     }
+    if (launch.terminal) {
+      // Terminal mode: the emulator keeps its isolated config, while the shell it
+      // starts (and everything inside it) gets the real XDG dirs back.
+      const auto wrapper_path = root / "shell-wrapper.sh";
+      {
+        std::ofstream wrapper(wrapper_path, std::ios::trunc);
+        wrapper << "#!/bin/sh\n"
+                   "export XDG_CONFIG_HOME=\"$HOME/.config\"\n"
+                   "export XDG_CACHE_HOME=\"$HOME/.cache\"\n"
+                   "export XDG_DATA_HOME=\"$HOME/.local/share\"\n"
+                   "export XDG_STATE_HOME=\"$HOME/.local/state\"\n"
+                   "unset AIM_ISOLATED_DIR\n"
+                   "exec \"${AIM_REAL_SHELL:-/bin/sh}\" \"$@\"\n";
+      }
+      std::error_code wrapper_error;
+      std::filesystem::permissions(
+          wrapper_path,
+          std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
+              std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
+              std::filesystem::perms::others_exec,
+          std::filesystem::perm_options::replace, wrapper_error
+      );
+      file << "export AIM_REAL_SHELL=\"${SHELL:-/bin/sh}\"\n";
+      file << "export SHELL=" << shellQuote(wrapper_path.string()) << "\n";
+    }
     const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
     if (sandbox.enabled) {
       // FUSE mounts are unreliable inside the jail; let the runtime extract instead.

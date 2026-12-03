@@ -61,6 +61,7 @@ void Application::buildDetailsUi(){
   }
 
   const InstalledApp app = *found;
+  const auto launch_config = loadLaunchConfig(app.appimagePath.stem().string());
   const auto isolation = m_installer.isolationFor(app);
   const bool on_path = m_installer.isOnPath(app);
   const auto sandboxFor = [this](const InstalledApp& target) {
@@ -208,6 +209,25 @@ void Application::buildDetailsUi(){
                   .onChange = [this](const std::string& value) { m_desktopCategories = value; },
                   .onFocusLoss = save_desktop,
               }
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.terminal-mode"), i18n::tr("details.terminal-mode.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = launch_config.terminal,
+                      .onChange = [this, app](bool value) {
+                        auto config = loadLaunchConfig(app.appimagePath.stem().string());
+                        config.terminal = value;
+                        saveLaunchConfig(app.appimagePath.stem().string(), config);
+                        m_installer.refreshLauncher(app);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
           )
       ),
       settingsRow(

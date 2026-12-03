@@ -11,6 +11,9 @@ namespace aim {
 struct LaunchConfig {
   std::string args;
   std::vector<std::string> env;
+  // Terminal emulators: keep the app's own config isolated, but restore the real
+  // XDG dirs for shells/apps started inside it (via a generated shell wrapper).
+  bool terminal = false;
 };
 
 std::filesystem::path launchConfigPath(const std::string& slug);
