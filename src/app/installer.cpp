@@ -1371,7 +1371,6 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       };
       link_into(real_home / ".local" / "share" / "fonts", root / "share" / "fonts");
       link_into(real_home / ".config" / "fontconfig", root / "config" / "fontconfig");
-      link_into(real_home / ".fonts", root / "share" / "fonts-legacy");
     }
     const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
     if (sandbox.enabled) {

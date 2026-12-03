@@ -259,10 +259,10 @@ appimage-manager --help
 | `language` | `""` | 空 = 自动，`zh` / `en` |
 | `notifications` | `true` | 批量检查/更新完成时发送桌面通知 |
 | `sandbox` | `false` | 全局默认在 bwrap 沙箱中运行 |
+| `share_fonts` | `true` | 隔离应用读取真实 `~/.local/share/fonts` 和 fontconfig |
 | `zsync_delta` | `false` | 更新时优先增量下载（需要 zsync-rs） |
 | `sandbox_network` | `true` | 沙箱内允许网络 |
-| `isolate_config` | `false` | 新建应用默认在 AppImage 旁创建 `.config`（隔离配置） |
-| `isolate_home` | `false` | 新建应用默认同时隔离 HOME（`.home` / `.share` / `.cache`） |
+| `isolate_config` | `false` | 新建应用默认使用独立配置目录 |
 
 ## 主题（Noctalia）
 
@@ -283,28 +283,40 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 
 模板必须包含 `[colors]`、`[dark]`、`[light]` 三节，变量写法见文件本身。没有模板时用内置深浅配色（见第二张截图）。
 
-## 配置隔离（portable）
+## 独立配置目录
 
-把应用的配置和数据收进每个 AppImage 旁边的一个隐藏目录，不写进真实主目录：
+隔离只针对 XDG 目录，`HOME` 保持真实（没有独立 HOME）：
 
 ```
-~/Applications/.zen.AppImage/
+~/Applications/.<AppImage 文件名>/
 ├── config/   → XDG_CONFIG_HOME
-├── home/     → HOME
-├── share/    → XDG_DATA_HOME
-└── cache/    → XDG_CACHE_HOME
+├── cache/    → XDG_CACHE_HOME
+├── share/    → XDG_DATA_HOME（即 .local/share）
+├── state/    → XDG_STATE_HOME（即 .local/state）
+└── lib/      → 沙箱开启时映射 ~/.local/lib
 ```
 
-两个开关互相独立：
+- **开关**：设置 → 行为是全局默认；详情窗口和右键菜单可按应用覆盖（`~/.config/appimage-manager/isolation/<slug>.toml`）。改动后启动器立即重写。
+- **字体**：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig` 链接进隐藏目录，隔离应用也能用你的字体。
+- **`.local/lib`**：不是 XDG 目录，非沙箱无法用环境变量重定向；开启沙箱时映射到 `<隐藏>/lib`（ely-office 这类硬编码 `~/.local/lib` 的应用就不污染主目录）。
+- **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。
+- **自定义映射**（仅沙箱，`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`）：把外部目录 bind 进沙箱，多条用 `;` 分隔，目标需在 `$HOME` 或 `/tmp` 下。
+- **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略。
+- **为什么需要启动器**：NixOS 的 `appimage-run` 会把镜像缓存到 `~/.cache/appimage-run/<hash>`，AppImage runtime 的 portable 检测看不到原目录。GUI 运行、desktop 条目、`~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`。
+- **关闭/重开**：隐藏目录保留；重开直接复用。第一次在隔离目录启动会像新安装。
+- **旧结构迁移**：旧的 `<image>.config/.home/.share/.cache`（含 `.off*` 变体）会合并进隐藏目录；缓存变体删除；嵌套 `home/.config` 合并回当前生效的配置位置。
 
-- **只开隔离配置**：启动器把 `XDG_CONFIG_HOME` 指到 `config/`，HOME 不变。→ 只隔离配置。
-- **只开隔离 HOME**：启动器把 `HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME` 指到 `home/`、`share/`、`cache/`；配置不隔离，仍写进真实 `~/.config`（启动器在改 HOME 之前捕获它）。→ 只隔离 HOME。
-- **两个都开**：配置和 HOME 都进隐藏目录。
-- **都关**：都不隔离。
-- **开关**：设置 → 行为里是全局默认；每个应用右键菜单有「隔离配置目录 / 隔离 HOME」单独覆盖。覆盖记录在 `~/.config/appimage-manager/isolation/<slug>.toml`，删掉文件就回到全局默认。改动重启应用后生效。
-- **为什么需要启动器**：NixOS 的 `appimage-run` 会把镜像缓存到 `~/.cache/appimage-run/<hash>` 再运行，AppImage runtime 自带的 portable 检测看不到原目录。所以 GUI 运行、desktop 条目和 `~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`，由启动器导出环境变量后再启动镜像；绕过启动器直接运行 AppImage 不会隔离。
-- **关闭隔离**：隐藏目录保留（应用数据在里面），启动器不再导出变量；重新开启直接复用。已有配置不迁移，应用第一次在隔离目录启动会像新安装。
-- **从旧版本升级**：以前散落在镜像旁的 `<image>.config` / `.home` / `.share`（含 `.off`、`.off-N` 变体）会合并进隐藏目录；`.cache` 变体直接删除（缓存可重建），不会再留下 `.off` 目录。旧版产生的嵌套 `home/.config` 会合并回当前生效的配置位置（隔离配置时进 `config/`，否则进真实 `~/.config`）。
+## 每应用配置一览
+
+| 文件 | 常用键 | 作用 |
+|---|---|---|
+| `~/.config/appimage-manager/isolation/<slug>.toml` | `config` | 独立配置目录开关覆盖 |
+| `~/.config/appimage-manager/sandbox/<slug>.toml` | `enabled`、`network`、`map` | 沙箱开关、断网、自定义目录映射 |
+| `~/.config/appimage-manager/launch/<slug>.toml` | `args`、`env`、`terminal` | 启动参数、环境变量、终端专用配置 |
+| `~/.config/appimage-manager/desktop/<slug>.toml` | `name`、`comment`、`categories` | 桌面条目覆盖 |
+| `<image>.old` | — | 更新前保留的上一版，供回滚 |
+
+这些文件删掉就回到默认行为；详情窗口是这些开关的统一入口。
 
 ## 文件位置
 
@@ -318,6 +330,8 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 | 图标缓存 | `$XDG_CACHE_HOME/appimage-manager/icons/` |
 | 下载临时文件 | `$XDG_CACHE_HOME/appimage-manager/downloads/` |
 | PATH 链接 | `~/.local/bin/<slug>` |
+| 隔离覆盖 | `~/.config/appimage-manager/isolation/<slug>.toml` |
+| 沙箱覆盖 | `~/.config/appimage-manager/sandbox/<slug>.toml` |
 | 启动器 | `$XDG_DATA_HOME/appimage-manager/launchers/<slug>` |
 | 启动配置 | `~/.config/appimage-manager/launch/<slug>.toml`（参数与环境变量） |
 | 桌面条目覆盖 | `~/.config/appimage-manager/desktop/<slug>.toml`（名称/描述/分类） |
