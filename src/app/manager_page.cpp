@@ -1052,17 +1052,7 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   frame->setStyleRadius(Style::radiusLg);
   Flex* card_surface = frame.get();
   auto* frame_ptr = frame.get();
-  const auto set_frame_lit = [this, card_surface, selected] {
-    card_surface->setFill(
-        colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
-    );
-    m_surface->requestRedraw();
-  };
-  for (auto* button : {run_ptr, trash_ptr, info_ptr}) {
-    // Entering a button directly (from outside the frame) never fires the frame's
-    // own enter, so light the frame here; leaving is handled by the frame's leave.
-    button->setOnEnter([set_frame_lit] { set_frame_lit(); });
-  }
+
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(frame), card_surface, height, selected, width, app.slug, &progress_bar);
   area->setOnEnter([this, card_surface, selected](const InputArea::PointerData&) {
