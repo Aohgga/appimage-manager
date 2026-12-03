@@ -985,6 +985,7 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .padding = Style::spaceSm,
           .fillWidth = true,
           .fillHeight = true,
+          .flexGrow = 1.0F,
       }
   );
   card->setStyleRadius(Style::radiusLg);
@@ -1009,16 +1010,6 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .maxLines = 1,
       }
   ));
-  const auto set_card_hover = [this, card_surface, selected](bool hovered) {
-    if (selected) {
-      card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-    } else if (hovered) {
-      card_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
-    } else {
-      card_surface->clearFill();
-    }
-    m_surface->requestRedraw();
-  };
   auto run_button = ui::button(
       {
           .glyph = "player-play",
@@ -1052,31 +1043,17 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .onClick = [this, app] { openDetailsWindow(app); },
       }
   );
-  for (auto* button : {run_button.get(), trash_button.get(), info_button.get()}) {
-    // Keep the whole tile highlighted while the pointer is over an action button.
-    button->setOnEnter([this, card_surface, selected, slug = app.slug] {
-      m_hoveredButtonSlug = slug;
-      card_surface->setFill(
-          colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
-      );
-      m_surface->requestRedraw();
-    });
-    button->setOnLeave([this, card_surface, selected, slug = app.slug] {
-      m_hoveredButtonSlug.reset();
-      if (selected) {
-        card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-      } else {
-        card_surface->clearFill();
-      }
-      m_surface->requestRedraw();
-    });
-  }
-  card->addChild(ui::row(
-      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs, .fillWidth = true},
+  auto button_column = ui::column(
+      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs,
+       .paddingV = Style::spaceSm},
       std::move(run_button), std::move(trash_button), std::move(info_button)
-  ));
+  );
+  auto tile_row = ui::row(
+      {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm, .fillWidth = true},
+      std::move(card), std::move(button_column)
+  );
   ProgressBar* progress_bar = nullptr;
-  auto area = hoverArea(std::move(card), card_surface, height, selected, width, app.slug, &progress_bar);
+  auto area = hoverArea(std::move(tile_row), card_surface, height, selected, width, app.slug, &progress_bar);
   area->setOnEnter([this, card_surface, selected](const InputArea::PointerData&) {
     card_surface->setFill(
         colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
