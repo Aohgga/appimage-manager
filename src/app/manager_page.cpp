@@ -1,6 +1,7 @@
 #include "app/application.h"
 
 #include <algorithm>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -513,16 +514,35 @@ void Application::checkAllUpdates(){
   m_batchThread = std::thread([raw, apps, apps_dir] {
     Installer installer;
     installer.setAppsDir(apps_dir);
-    for (std::size_t index = 0; index < apps.size(); ++index) {
-      raw->processed.store(static_cast<int>(index), std::memory_order_relaxed);
-      std::string error;
-      const auto found = installer.checkUpdate(apps[index], error);
-      // An image without update information simply has no update to offer.
-      if (found.has_value()) {
-        raw->updates.emplace_back(apps[index].slug, *found);
+    // A few workers: each check fetches one small zsync file, and the UI thread is
+    // never involved. Updates themselves stay serial to share the bandwidth.
+    std::mutex updates_mutex;
+    std::atomic<std::size_t> next{0};
+    const std::size_t workers = std::min<std::size_t>(4, apps.size());
+    const auto work = [&] {
+      for (;;) {
+        const auto index = next.fetch_add(1, std::memory_order_relaxed);
+        if (index >= apps.size()) {
+          break;
+        }
+        std::string error;
+        const auto found = installer.checkUpdate(apps[index], error);
+        // An image without update information simply has no update to offer.
+        if (found.has_value()) {
+          std::lock_guard<std::mutex> lock(updates_mutex);
+          raw->updates.emplace_back(apps[index].slug, *found);
+        }
+        raw->processed.fetch_add(1, std::memory_order_relaxed);
       }
+    };
+    std::vector<std::thread> threads;
+    threads.reserve(workers);
+    for (std::size_t index = 0; index < workers; ++index) {
+      threads.emplace_back(work);
     }
-    raw->processed.store(static_cast<int>(apps.size()), std::memory_order_relaxed);
+    for (auto& thread : threads) {
+      thread.join();
+    }
     raw->done.store(true, std::memory_order_release);
   });
 }
