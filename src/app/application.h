@@ -73,6 +73,22 @@
 
 namespace aim {
 
+// Human-readable byte count shared by the manager rows, tooltips and the details window.
+inline std::string formatSize(std::uintmax_t bytes) {
+  constexpr double kb = 1024.0;
+  constexpr double mb = kb * 1024.0;
+  constexpr double gb = mb * 1024.0;
+  char buffer[64];
+  if (static_cast<double>(bytes) >= gb) {
+    std::snprintf(buffer, sizeof(buffer), "%.1f GB", static_cast<double>(bytes) / gb);
+  } else if (static_cast<double>(bytes) >= mb) {
+    std::snprintf(buffer, sizeof(buffer), "%.1f MB", static_cast<double>(bytes) / mb);
+  } else {
+    std::snprintf(buffer, sizeof(buffer), "%.0f KB", static_cast<double>(bytes) / kb);
+  }
+  return buffer;
+}
+
 // InputArea is a pure hit-test wrapper with no layout, so a wrapped row keeps its
 // content width instead of the slot width. This variant sizes and lays out its child
 // exactly like the flex slot it was given.
@@ -126,12 +142,16 @@ private:
 
 class Application {
 public:
-  explicit Application(std::optional<std::string> path, bool settingsOnly = false);
+  explicit Application(
+      std::optional<std::string> path, bool settingsOnly = false,
+      std::optional<std::string> detailsSlug = std::nullopt
+  );
 
   int run();
 
 private:
   void openSettingsWindow();
+  void openDetailsWindow(const InstalledApp& app);
   void applyConfigToUi();
 
 public:
@@ -271,6 +291,9 @@ private:
 
   void buildInstallUi();
 
+  // Standalone window with one app's details, isolation/PATH toggles and actions.
+  void buildDetailsUi();
+
   void prepareFrame();
 
   void updateTooltip(Renderer& renderer);
@@ -288,6 +311,7 @@ private:
   void launchApp(const InstalledApp& app);
 
   std::optional<std::string> m_path;
+  std::optional<std::string> m_detailsSlug;
   AppConfig m_config;
   Installer m_installer;
   std::optional<AppImageInfo> m_info;

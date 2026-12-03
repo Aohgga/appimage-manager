@@ -1,0 +1,226 @@
+#include "app/application.h"
+
+#include <string>
+
+namespace aim {
+
+void Application::buildDetailsUi(){
+  m_settingsRowNodes.clear();
+  const InstalledApp* found = nullptr;
+  for (const auto& item : m_apps) {
+    if (item.slug == m_detailsSlug.value_or("")) {
+      found = &item;
+      break;
+    }
+  }
+
+  auto close_button = ui::button(
+      {
+          .glyph = "x",
+          .glyphSize = Style::baseGlyphSize,
+          .controlHeight = 24.0F,
+          .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr("common.close"),
+          .width = 24.0F,
+          .onClick = [this] { m_running = false; },
+      }
+  );
+  close_button->setTranslate(0.0F, 3.0F);
+
+  auto header = ui::row(
+      {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm,
+       .fillWidth = true, .height = 27.0F},
+      ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceSm, .flexGrow = 1.0F},
+          dragArea(windowTitle("package", i18n::tr("details.title")), Style::controlHeightSm)
+      ),
+      std::move(close_button)
+  );
+
+  if (found == nullptr) {
+    m_root = ui::column(
+        {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
+         .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity), .fillWidth = true, .clipChildren = true},
+        std::move(header),
+        ui::separator({}),
+        ui::label(
+            {
+                .text = i18n::tr("details.missing"),
+                .fontSize = Style::fontSizeBody,
+                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                .maxLines = 2,
+            }
+        )
+    );
+    return;
+  }
+
+  const InstalledApp app = *found;
+  const auto isolation = m_installer.isolationFor(app);
+  const bool on_path = m_installer.isOnPath(app);
+
+  const auto detail_row = [](const std::string& key, const std::string& value) {
+    return ui::row(
+        {.align = FlexAlign::Center, .gap = Style::spaceMd, .paddingV = 2.0F, .fillWidth = true},
+        ui::label(
+            {
+                .text = key,
+                .fontSize = Style::fontSizeCaption,
+                .color = colorSpecFromRole(ColorRole::Secondary),
+                .maxLines = 1,
+            }
+        ),
+        ui::label(
+            {
+                .text = value,
+                .fontSize = Style::fontSizeCaption,
+                .fontFamily = "monospace",
+                .color = colorSpecFromRole(ColorRole::OnSurface),
+                .maxLines = 1,
+                .textAlign = TextAlign::End,
+                .ellipsize = TextEllipsize::End,
+                .flexGrow = 1.0F,
+            }
+        )
+    );
+  };
+
+  m_root = ui::column(
+      {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
+       .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity), .fillWidth = true, .clipChildren = true},
+      std::move(header),
+      ui::separator({}),
+      ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceMd, .fillWidth = true},
+          appIcon(app, 48.0F),
+          ui::column(
+              {.align = FlexAlign::Start, .gap = 2.0F, .flexGrow = 1.0F},
+              ui::label(
+                  {
+                      .text = app.name,
+                      .fontSize = Style::fontSizeBody,
+                      .fontWeight = FontWeight::SemiBold,
+                      .color = colorSpecFromRole(ColorRole::OnSurface),
+                      .maxLines = 1,
+                      .ellipsize = TextEllipsize::End,
+                  }
+              ),
+              ui::label(
+                  {
+                      .text = app.version.empty() ? formatSize(app.size) : app.version + " · " + formatSize(app.size),
+                      .fontSize = Style::fontSizeCaption,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                      .maxLines = 1,
+                  }
+              )
+          )
+      ),
+      ui::column(
+          {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .fillWidth = true},
+          detail_row(i18n::tr("details.path"), app.appimagePath.string()),
+          detail_row(
+              i18n::tr("details.desktop"),
+              app.desktopPath.empty() ? i18n::tr("details.none") : app.desktopPath.filename().string()
+          ),
+          detail_row(
+              i18n::tr("details.update"),
+              app.updateInformation.empty() ? i18n::tr("details.none") : i18n::tr("details.available")
+          )
+      ),
+      ui::separator({}),
+      settingsRow(
+          i18n::tr("details.isolate-config"), i18n::tr("details.isolate-config.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = isolation.config,
+                      .onChange = [this, app](bool value) {
+                        auto state = m_installer.isolationFor(app);
+                        state.config = value;
+                        m_installer.setIsolation(app, state);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.isolate-home"), i18n::tr("details.isolate-home.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = isolation.home,
+                      .onChange = [this, app](bool value) {
+                        auto state = m_installer.isolationFor(app);
+                        state.home = value;
+                        m_installer.setIsolation(app, state);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.path-link"), i18n::tr("details.path-link.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = on_path,
+                      .onChange = [this, app](bool value) {
+                        if (value) {
+                          m_installer.addToPath(app);
+                        } else {
+                          m_installer.removeFromPath(app);
+                        }
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      ui::spacer(),
+      ui::row(
+          {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm, .fillWidth = true},
+          ui::label(
+              {
+                  .out = &m_status,
+                  .text = "",
+                  .fontSize = Style::fontSizeCaption,
+                  .color = colorSpecFromRole(ColorRole::Error),
+                  .maxLines = 2,
+                  .ellipsize = TextEllipsize::End,
+                  .flexGrow = 1.0F,
+              }
+          ),
+          ui::row(
+              {.align = FlexAlign::Center, .gap = Style::spaceSm},
+              ui::button(
+                  {
+                      .text = i18n::tr("common.open"),
+                      .glyph = "folder-open",
+                      .glyphSize = Style::baseGlyphSize,
+                      .variant = ButtonVariant::Default,
+                      .onClick = [this, app] { launchFileOrFolder(app.appimagePath.parent_path()); },
+                  }
+              ),
+              ui::button(
+                  {
+                      .text = i18n::tr("menu.run"),
+                      .glyph = "player-play",
+                      .glyphSize = Style::baseGlyphSize,
+                      .variant = ButtonVariant::Primary,
+                      .onClick = [this, app] { launchApp(app); },
+                  }
+              )
+          )
+      )
+  );
+}
+
+} // namespace aim

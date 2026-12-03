@@ -170,5 +170,19 @@
   "settings.clear-icon-cache.desc": "删除已提取的图标；下次刷新列表时重新提取。",
   "settings.clear": "清理",
   "update.sha256-failed": "SHA-256 校验失败",
-  "cli.export-usage": "用法：appimage-manager export <slug> <dir>\n"
+  "cli.export-usage": "用法：appimage-manager export <slug> <dir>\n",
+  "details.title": "应用详情",
+  "details.missing": "应用不存在",
+  "details.path": "路径",
+  "details.desktop": "桌面条目",
+  "details.none": "无",
+  "details.update": "更新信息",
+  "details.available": "有",
+  "details.isolate-config": "隔离配置",
+  "details.isolate-config.desc": "配置写进镜像旁的 .config 目录",
+  "details.isolate-home": "隔离 HOME",
+  "details.isolate-home.desc": "独立 HOME；配置仍在真实 ~/.config",
+  "details.path-link": "PATH 链接",
+  "details.path-link.desc": "在终端用应用名直接运行",
+  "menu.details": "详情"
 }

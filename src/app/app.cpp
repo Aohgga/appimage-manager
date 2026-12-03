@@ -83,8 +83,8 @@ constexpr std::uint32_t kBtnLeft = 0x110;
 
 } // namespace
 
-  Application::Application(std::optional<std::string> path, bool settingsOnly)
-    : m_path(std::move(path)), m_settingsOnly(settingsOnly) {}
+  Application::Application(std::optional<std::string> path, bool settingsOnly, std::optional<std::string> detailsSlug)
+    : m_path(std::move(path)), m_detailsSlug(std::move(detailsSlug)), m_settingsOnly(settingsOnly) {}
 
   int Application::run(){
     const std::filesystem::path assets = AIM_ASSETSDIR;
@@ -112,6 +112,17 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     // Keep launchers and sandbox dirs in sync with the on-disk config no matter
     // which window starts; a manual config edit would otherwise leave stale launchers.
     m_installer.syncIsolation();
+
+    if (m_detailsSlug.has_value()) {
+      m_apps = m_installer.listInstalled();
+      const bool found = std::any_of(m_apps.begin(), m_apps.end(), [this](const InstalledApp& app) {
+        return app.slug == *m_detailsSlug;
+      });
+      if (!found) {
+        std::fprintf(stderr, "appimage-manager: %s\n", i18n::tr("details.missing").c_str());
+        return 1;
+      }
+    }
 
     if (m_path.has_value()) {
       std::string error;
@@ -145,7 +156,8 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     );
     renderer.setTextScale(text::currentSystemFont().textScale(Style::fontSizeBody) * m_config.uiScale);
 
-    const bool manager = !m_path.has_value() && !m_settingsOnly;
+    const bool detail_window = m_detailsSlug.has_value();
+    const bool manager = !m_path.has_value() && !m_settingsOnly && !detail_window;
     m_renderer = &renderer;
     m_surface = std::make_unique<ToplevelSurface>(connection);
     m_surface->setRenderContext(&renderer);
@@ -164,14 +176,17 @@ constexpr std::uint32_t kBtnLeft = 0x110;
             nullptr,
             {
                 .width = static_cast<std::uint32_t>(
-                    manager ? m_config.windowWidth : (m_settingsOnly ? 980 : 560)
+                    manager ? m_config.windowWidth : (m_settingsOnly ? 980 : (detail_window ? 640 : 560))
                 ),
                 .height = static_cast<std::uint32_t>(
-                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : 320)
+                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 520 : 320))
                 ),
                 .minWidth = static_cast<std::uint32_t>(manager ? 640 : (m_settingsOnly ? 640 : 480)),
-                .minHeight = static_cast<std::uint32_t>(manager ? 480 : (m_settingsOnly ? 480 : 280)),
-                .title = m_settingsOnly ? i18n::tr("settings.title") : "AppImage",
+                .minHeight = static_cast<std::uint32_t>(
+                    manager ? 480 : (m_settingsOnly ? 480 : (detail_window ? 360 : 280))
+                ),
+                .title = m_settingsOnly ? i18n::tr("settings.title")
+                                         : (detail_window ? i18n::tr("details.title") : "AppImage"),
                 .appId = "appimage-manager",
             }
         )) {
@@ -206,7 +221,7 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     });
     m_surface->setOpaque(m_config.opacity >= 1.0F);
     // The install dialog keeps its own title row, so it always draws client-side.
-    const bool install_window = m_path.has_value() || m_settingsOnly;
+    const bool install_window = m_path.has_value() || m_settingsOnly || m_detailsSlug.has_value();
     m_decoration.apply(
         m_surface->xdgToplevel(),
         (!install_window && m_config.useSSD) ? DecorationManager::Mode::ServerSide
@@ -348,7 +363,9 @@ constexpr std::uint32_t kBtnLeft = 0x110;
         "rebuild ui: install=%d settings=%d installed=%d", m_path.has_value() ? 1 : 0, m_settingsView ? 1 : 0,
         m_installed ? 1 : 0
     );
-    if (m_path.has_value()) {
+    if (m_detailsSlug.has_value()) {
+      buildDetailsUi();
+    } else if (m_path.has_value()) {
       buildInstallUi();
     } else if (m_settingsView) {
       buildSettingsUi();
@@ -736,6 +753,21 @@ std::string Application::foldCase(std::string_view value){
     }
   }
 
+  void Application::openDetailsWindow(const InstalledApp& app){
+    gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
+    if (executable == nullptr) {
+      return;
+    }
+    const std::string slug = app.slug;
+    std::vector<gchar*> argv{executable, const_cast<gchar*>("--details"), const_cast<gchar*>(slug.c_str()), nullptr};
+    GError* error = nullptr;
+    g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &error);
+    g_free(executable);
+    if (error != nullptr) {
+      g_error_free(error);
+    }
+  }
+
   void Application::applyConfigToUi(){
     Style::setCornerRadiusScale(m_config.cornerRadiusScale);
     Style::setCardBordersEnabled(m_config.showBorders);
@@ -979,8 +1011,11 @@ std::string Application::foldCase(std::string_view value){
     m_surface->requestRedraw();
   }
 
-int runApplication(const std::optional<std::string>& appimagePath, bool settingsOnly) {
-  Application application(appimagePath, settingsOnly);
+int runApplication(
+    const std::optional<std::string>& appimagePath, bool settingsOnly,
+    const std::optional<std::string>& detailsSlug
+) {
+  Application application(appimagePath, settingsOnly, detailsSlug);
   return application.run();
 }
 

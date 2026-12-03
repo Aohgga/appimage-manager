@@ -19,21 +19,6 @@ std::vector<ui::SegmentedOption> layoutOptions() {
   };
 }
 
-std::string formatSize(std::uintmax_t bytes) {
-  constexpr double kb = 1024.0;
-  constexpr double mb = kb * 1024.0;
-  constexpr double gb = mb * 1024.0;
-  char buffer[64];
-  if (static_cast<double>(bytes) >= gb) {
-    std::snprintf(buffer, sizeof(buffer), "%.1f GB", static_cast<double>(bytes) / gb);
-  } else if (static_cast<double>(bytes) >= mb) {
-    std::snprintf(buffer, sizeof(buffer), "%.1f MB", static_cast<double>(bytes) / mb);
-  } else {
-    std::snprintf(buffer, sizeof(buffer), "%.0f KB", static_cast<double>(bytes) / kb);
-  }
-  return buffer;
-}
-
 } // namespace
 
 std::vector<TooltipRow> Application::appTooltipRows(const InstalledApp& app){
@@ -239,6 +224,7 @@ void Application::openAppMenu(const InstalledApp& app, float x, float y, std::ui
       .label = isolation.home ? i18n::tr("menu.disable-isolation-home") : i18n::tr("menu.enable-isolation-home"),
       .glyph = "home",
   });
+  entries.push_back({.id = 10, .label = i18n::tr("menu.details"), .glyph = "info-circle"});
   entries.push_back({.id = 3, .label = "", .separator = true});
   entries.push_back({.id = 4, .label = i18n::tr("common.trash"), .glyph = "trash", .destructive = true});
   m_contextMenu->open(ContextMenuPopupRequest{
@@ -324,6 +310,9 @@ void Application::appMenuAction(const InstalledApp& app, std::int32_t id){
     );
     break;
   }
+  case 10:
+    openDetailsWindow(app);
+    break;
   case 4:
     requestUninstall(app);
     break;
@@ -1287,10 +1276,16 @@ void Application::uninstallApp(const InstalledApp& app){
 }
 
 void Application::launchApp(const InstalledApp& app){
-  if (!m_installer.launch(app) && m_count != nullptr) {
-    m_count->setText(i18n::tr("notice.launch-failed"));
-    m_surface->requestRedraw();
+  if (m_installer.launch(app)) {
+    return;
   }
+  if (m_count != nullptr) {
+    m_count->setText(i18n::tr("notice.launch-failed"));
+  }
+  if (m_status != nullptr) {
+    m_status->setText(i18n::tr("notice.launch-failed"));
+  }
+  m_surface->requestRedraw();
 }
 
 std::unique_ptr<Flex> Application::roundedBody(){

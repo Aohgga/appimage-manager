@@ -170,5 +170,19 @@
   "settings.clear-icon-cache.desc": "Remove extracted icons; the next list refresh extracts them again.",
   "settings.clear": "Clear",
   "update.sha256-failed": "SHA-256 mismatch",
-  "cli.export-usage": "usage: appimage-manager export <slug> <dir>\n"
+  "cli.export-usage": "usage: appimage-manager export <slug> <dir>\n",
+  "details.title": "App details",
+  "details.missing": "App not found",
+  "details.path": "Path",
+  "details.desktop": "Desktop entry",
+  "details.none": "None",
+  "details.update": "Update info",
+  "details.available": "Available",
+  "details.isolate-config": "Isolate config",
+  "details.isolate-config.desc": "Write config into .config next to the image",
+  "details.isolate-home": "Isolate HOME",
+  "details.isolate-home.desc": "Private HOME; config stays in the real ~/.config",
+  "details.path-link": "PATH link",
+  "details.path-link.desc": "Run it from a terminal by name",
+  "menu.details": "Details"
 }
