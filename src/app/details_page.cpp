@@ -153,77 +153,6 @@ void Application::buildDetailsUi(){
     }
   };
 
-  const auto save_maps = [this, app] {
-                    auto state = resolveSandbox(
-                        app.appimagePath.stem().string(),
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
-                    );
-                    state.maps.clear();
-                    std::size_t start = 0;
-                    while (start <= m_sandboxMaps.size()) {
-                      const auto semicolon = m_sandboxMaps.find(';', start);
-                      const auto end = semicolon == std::string::npos ? m_sandboxMaps.size() : semicolon;
-                      std::string entry = m_sandboxMaps.substr(start, end - start);
-                      // trim spaces
-                      const auto first = entry.find_first_not_of(" \t");
-                      if (first != std::string::npos) {
-                        const auto last = entry.find_last_not_of(" \t");
-                        entry = entry.substr(first, last - first + 1);
-                        if (!entry.empty()) {
-                          state.maps.push_back(entry);
-                        }
-                      }
-                      if (semicolon == std::string::npos) {
-                        break;
-                      }
-                      start = semicolon + 1;
-                    }
-                    saveSandboxOverride(
-                        app.appimagePath.stem().string(), state,
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
-                    );
-                    m_installer.refreshLauncher(app);
-                    m_pendingRefresh = true;
-                    m_surface->requestLayout();
-                    };
-
-  const auto save_links = [this, app] {
-                    auto state = resolveSandbox(
-                        app.appimagePath.stem().string(),
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
-                    );
-                    state.links.clear();
-                    std::size_t start = 0;
-                    while (start <= m_sandboxLinks.size()) {
-                      const auto semicolon = m_sandboxLinks.find(';', start);
-                      const auto end = semicolon == std::string::npos ? m_sandboxLinks.size() : semicolon;
-                      std::string entry = m_sandboxLinks.substr(start, end - start);
-                      const auto first = entry.find_first_not_of(" \t");
-                      if (first != std::string::npos) {
-                        const auto last = entry.find_last_not_of(" \t");
-                        entry = entry.substr(first, last - first + 1);
-                        if (!entry.empty()) {
-                          state.links.push_back(entry);
-                        }
-                      }
-                      if (semicolon == std::string::npos) {
-                        break;
-                      }
-                      start = semicolon + 1;
-                    }
-                    saveSandboxOverride(
-                        app.appimagePath.stem().string(), state,
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
-                    );
-                    m_installer.refreshLauncher(app);
-                    m_pendingRefresh = true;
-                    m_surface->requestLayout();
-                    };
-
   const auto save_desktop = [this, app] {
     DesktopOverride override;
     override.name = m_desktopName;
@@ -289,9 +218,7 @@ void Application::buildDetailsUi(){
                   .placeholder = app.name,
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_desktopName = value; },
-                  .onSubmit = [save_desktop](const std::string&) { save_desktop(); },
                   .onFocusLoss = save_desktop,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
               }
           )
       ),
@@ -303,9 +230,7 @@ void Application::buildDetailsUi(){
                   .placeholder = i18n::tr("details.desktop-comment-placeholder"),
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_desktopComment = value; },
-                  .onSubmit = [save_desktop](const std::string&) { save_desktop(); },
                   .onFocusLoss = save_desktop,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
               }
           )
       ),
@@ -317,9 +242,7 @@ void Application::buildDetailsUi(){
                   .placeholder = "Utility;",
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_desktopCategories = value; },
-                  .onSubmit = [save_desktop](const std::string&) { save_desktop(); },
                   .onFocusLoss = save_desktop,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
               }
           )
       ),
@@ -392,9 +315,7 @@ void Application::buildDetailsUi(){
                   .placeholder = "--flag value",
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_launchArgs = value; },
-                  .onSubmit = [save_launch](const std::string&) { save_launch(); },
                   .onFocusLoss = save_launch,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
               }
           )
       ),
@@ -406,9 +327,7 @@ void Application::buildDetailsUi(){
                   .placeholder = "KEY=VALUE KEY2=VALUE",
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_launchEnv = value; },
-                  .onSubmit = [save_launch](const std::string&) { save_launch(); },
                   .onFocusLoss = save_launch,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
               }
           )
       ),
@@ -482,9 +401,41 @@ void Application::buildDetailsUi(){
                   .placeholder = i18n::tr("details.sandbox-maps.placeholder"),
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_sandboxMaps = value; },
-                  .onSubmit = [save_maps](const std::string&) { save_maps(); },
-                  .onFocusLoss = save_maps,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
+                  .onFocusLoss = [this, app] {
+                    auto state = resolveSandbox(
+                        app.appimagePath.stem().string(),
+                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                                        .strict = m_config.sandboxStrict}
+                    );
+                    state.maps.clear();
+                    std::size_t start = 0;
+                    while (start <= m_sandboxMaps.size()) {
+                      const auto semicolon = m_sandboxMaps.find(';', start);
+                      const auto end = semicolon == std::string::npos ? m_sandboxMaps.size() : semicolon;
+                      std::string entry = m_sandboxMaps.substr(start, end - start);
+                      // trim spaces
+                      const auto first = entry.find_first_not_of(" \t");
+                      if (first != std::string::npos) {
+                        const auto last = entry.find_last_not_of(" \t");
+                        entry = entry.substr(first, last - first + 1);
+                        if (!entry.empty()) {
+                          state.maps.push_back(entry);
+                        }
+                      }
+                      if (semicolon == std::string::npos) {
+                        break;
+                      }
+                      start = semicolon + 1;
+                    }
+                    saveSandboxOverride(
+                        app.appimagePath.stem().string(), state,
+                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                                        .strict = m_config.sandboxStrict}
+                    );
+                    m_installer.refreshLauncher(app);
+                    m_pendingRefresh = true;
+                    m_surface->requestLayout();
+                  },
               }
           )
       ),
@@ -496,9 +447,40 @@ void Application::buildDetailsUi(){
                   .placeholder = i18n::tr("details.sandbox-links.placeholder"),
                   .width = 260.0F,
                   .onChange = [this](const std::string& value) { m_sandboxLinks = value; },
-                  .onSubmit = [save_links](const std::string&) { save_links(); },
-                  .onFocusLoss = save_links,
-                  .configure = [](Input& input) { input.setSubmitOnEnter(true); },
+                  .onFocusLoss = [this, app] {
+                    auto state = resolveSandbox(
+                        app.appimagePath.stem().string(),
+                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                                        .strict = m_config.sandboxStrict}
+                    );
+                    state.links.clear();
+                    std::size_t start = 0;
+                    while (start <= m_sandboxLinks.size()) {
+                      const auto semicolon = m_sandboxLinks.find(';', start);
+                      const auto end = semicolon == std::string::npos ? m_sandboxLinks.size() : semicolon;
+                      std::string entry = m_sandboxLinks.substr(start, end - start);
+                      const auto first = entry.find_first_not_of(" \t");
+                      if (first != std::string::npos) {
+                        const auto last = entry.find_last_not_of(" \t");
+                        entry = entry.substr(first, last - first + 1);
+                        if (!entry.empty()) {
+                          state.links.push_back(entry);
+                        }
+                      }
+                      if (semicolon == std::string::npos) {
+                        break;
+                      }
+                      start = semicolon + 1;
+                    }
+                    saveSandboxOverride(
+                        app.appimagePath.stem().string(), state,
+                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                                        .strict = m_config.sandboxStrict}
+                    );
+                    m_installer.refreshLauncher(app);
+                    m_pendingRefresh = true;
+                    m_surface->requestLayout();
+                  },
               }
           )
       ),
