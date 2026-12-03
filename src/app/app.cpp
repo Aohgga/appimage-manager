@@ -87,8 +87,8 @@ constexpr std::uint32_t kBtnLeft = 0x110;
 } // namespace
 
   Application::Application(std::optional<std::string> path, bool settingsOnly, std::optional<std::string> detailsSlug)
-    : m_path(std::move(path)), m_detailsSlug(std::move(detailsSlug)), m_settingsOnly(settingsOnly),
-      m_listAdapter(*this) {}
+    : m_path(std::move(path)), m_detailsSlug(std::move(detailsSlug)), m_listAdapter(*this),
+      m_settingsOnly(settingsOnly) {}
 
   int Application::run(){
     const std::filesystem::path assets = AIM_ASSETSDIR;
@@ -142,7 +142,7 @@ constexpr std::uint32_t kBtnLeft = 0x110;
       const auto sandbox_state = resolveSandbox(
           *m_detailsSlug,
           SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                          .strict = m_config.sandboxStrict}
+                          .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
       );
       m_sandboxMaps.clear();
       for (const auto& map : sandbox_state.maps) {

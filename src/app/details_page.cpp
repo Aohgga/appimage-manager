@@ -105,7 +105,7 @@ void Application::buildDetailsUi(){
     return resolveSandbox(
         target.appimagePath.stem().string(),
         SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                        .strict = m_config.sandboxStrict}
+                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
     );
   };
   const SandboxState sandbox = sandboxFor(app);
@@ -361,7 +361,7 @@ void Application::buildDetailsUi(){
                         state.enabled = value;
                         saveSandboxOverride(
                             app.appimagePath.stem().string(), state,
-                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork}
+                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork, .maps = {}, .links = {}}
                         );
                         m_installer.refreshLauncher(app);
                         m_pendingRefresh = true;
@@ -383,7 +383,7 @@ void Application::buildDetailsUi(){
                         state.network = value;
                         saveSandboxOverride(
                             app.appimagePath.stem().string(), state,
-                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork}
+                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork, .maps = {}, .links = {}}
                         );
                         m_installer.refreshLauncher(app);
                         m_pendingRefresh = true;
@@ -405,7 +405,7 @@ void Application::buildDetailsUi(){
                     auto state = resolveSandbox(
                         app.appimagePath.stem().string(),
                         SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
+                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
                     );
                     state.maps.clear();
                     std::size_t start = 0;
@@ -430,7 +430,7 @@ void Application::buildDetailsUi(){
                     saveSandboxOverride(
                         app.appimagePath.stem().string(), state,
                         SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
+                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
                     );
                     m_installer.refreshLauncher(app);
                     m_pendingRefresh = true;
@@ -451,7 +451,7 @@ void Application::buildDetailsUi(){
                     auto state = resolveSandbox(
                         app.appimagePath.stem().string(),
                         SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
+                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
                     );
                     state.links.clear();
                     std::size_t start = 0;
@@ -475,7 +475,7 @@ void Application::buildDetailsUi(){
                     saveSandboxOverride(
                         app.appimagePath.stem().string(), state,
                         SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict}
+                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
                     );
                     m_installer.refreshLauncher(app);
                     m_pendingRefresh = true;
