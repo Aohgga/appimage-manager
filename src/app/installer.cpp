@@ -1206,6 +1206,7 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   // The hidden sandbox dir (<image>.config/.home live there) stays: it holds the app's data.
   removeFileQuietly(launcherPath(slug));
   removeFileQuietly(std::filesystem::path(app.appimagePath.string() + ".old"));
+  removeFileQuietly(std::filesystem::path(app.appimagePath.string() + ".old.1"));
   // Desktop entries the app created itself (ElyOffice-style) and we rewrote.
   {
     std::ifstream record(sandboxRoot(app.appimagePath) / "extra-desktops");
@@ -1466,7 +1467,13 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       }
     }
     sandbox_prefix += " ";
-    file << "exec " << sandbox_prefix << image_command << "\n";
+    if (sandbox.enabled) {
+      // Keep the sandbox's stderr for diagnostics; the app itself may be silent.
+      file << "exec " << sandbox_prefix << image_command << " 2>>"
+           << shellQuote((root / "launch.log").string()) << "\n";
+    } else {
+      file << "exec " << sandbox_prefix << image_command << "\n";
+    }
     file.close();
     if (!file) {
       std::filesystem::remove(temp, error);

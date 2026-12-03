@@ -298,6 +298,8 @@ AppConfig loadConfig() {
       config.language = value;
     } else if (key == "notifications") {
       config.notifications = value == "true";
+    } else if (key == "auto_check_updates") {
+      config.autoCheckUpdates = value == "true";
     } else if (key == "sandbox") {
       config.sandbox = value == "true";
     } else if (key == "zsync_delta") {
@@ -370,6 +372,7 @@ void saveConfig(const AppConfig& config) {
   file << "sort_order = " << config.sortOrder << "\n";
   file << "language = \"" << tomlEscape(config.language) << "\"\n";
   file << "notifications = " << (config.notifications ? "true" : "false") << "\n";
+  file << "auto_check_updates = " << (config.autoCheckUpdates ? "true" : "false") << "\n";
   file << "sandbox = " << (config.sandbox ? "true" : "false") << "\n";
   file << "zsync_delta = " << (config.zsyncDelta ? "true" : "false") << "\n";
   file << "sandbox_strict = " << (config.sandboxStrict ? "true" : "false") << "\n";

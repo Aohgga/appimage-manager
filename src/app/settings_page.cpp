@@ -542,6 +542,21 @@ void Application::buildSettingsUi(){
                     )
                 ),
                 settingsRow(
+                    i18n::tr("settings.auto-check-updates"), i18n::tr("settings.auto-check-updates.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.autoCheckUpdates,
+                                .onChange = [this](bool value) {
+                                  m_config.autoCheckUpdates = value;
+                                  saveConfig(m_config);
+                                },
+                            }
+                        )
+                    )
+                ),
+                settingsRow(
                     i18n::tr("settings.notifications"), i18n::tr("settings.notifications.desc"),
                     ui::row(
                         {.justify = FlexJustify::End, .width = 180.0F},

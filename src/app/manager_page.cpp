@@ -1,6 +1,7 @@
 #include "app/application.h"
 
 #include "app/notify.h"
+#include "app/sandbox.h"
 
 #include <algorithm>
 #include <functional>
@@ -820,8 +821,19 @@ std::unique_ptr<Node> Application::appIcon(const InstalledApp& app, float size){
 }
 
 std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered){
-  const std::string detail =
+  std::string detail =
       app.version.empty() ? formatSize(app.size) : app.version + " · " + formatSize(app.size);
+  const auto row_sandbox = resolveSandbox(
+      app.appimagePath.stem().string(),
+      SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                      .strict = m_config.sandboxStrict}
+  );
+  if (row_sandbox.enabled) {
+    detail += " · " + i18n::tr("manager.badge-sandbox");
+  }
+  if (m_installer.isolationFor(app).config) {
+    detail += " · " + i18n::tr("manager.badge-isolated");
+  }
   const float row_height = std::max(48.0F, m_config.listIconSize + 16.0F);
   const bool selected = isSelected(app.slug);
   auto row = ui::row(

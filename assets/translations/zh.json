@@ -231,5 +231,10 @@
   "details.sync-desktops": "应用自建 desktop",
   "details.sync-desktops.desc": "把应用自己创建的 desktop 条目改走启动器（继承隔离/沙箱）",
   "details.sync-desktops.button": "刷新",
-  "notice.desktops-synced": "已刷新 desktop 条目"
+  "notice.desktops-synced": "已刷新 desktop 条目",
+  "manager.badge-sandbox": "沙箱",
+  "manager.badge-isolated": "隔离",
+  "details.log": "启动日志",
+  "settings.auto-check-updates": "启动时检查更新",
+  "settings.auto-check-updates.desc": "打开管理器时自动检查一次更新"
 }

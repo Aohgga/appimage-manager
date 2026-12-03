@@ -277,6 +277,9 @@ constexpr std::uint32_t kBtnLeft = 0x110;
       m_settingsPage = std::clamp(std::atoi(page), 0, 2);
     }
     rebuildUi();
+    if (manager && m_config.autoCheckUpdates) {
+      checkAllUpdates();
+    }
     m_surface->setClosedCallback([this] { m_running = false; });
     connection.setPointerEventCallback([this](const PointerEvent& event) { pointerEvent(event); });
     connection.setKeyboardEventCallback([this](const KeyboardEvent& event) { keyboardEvent(event); });

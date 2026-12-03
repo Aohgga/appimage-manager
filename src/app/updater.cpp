@@ -513,8 +513,13 @@ bool replaceImage(const std::filesystem::path& temp, const std::filesystem::path
       std::filesystem::perm_options::replace, filesystem_error
   );
   const auto backup = std::filesystem::path(localImage.string() + ".old");
+  const auto older = std::filesystem::path(localImage.string() + ".old.1");
   std::error_code backup_error;
-  std::filesystem::remove(backup, backup_error);
+  // Keep the two most recent versions for rollback.
+  std::filesystem::remove(older, backup_error);
+  if (std::filesystem::exists(backup, backup_error)) {
+    std::filesystem::rename(backup, older, backup_error);
+  }
   std::filesystem::rename(localImage, backup, backup_error);
   const bool had_backup = !backup_error && std::filesystem::is_regular_file(backup, backup_error);
   std::filesystem::rename(temp, localImage, filesystem_error);
