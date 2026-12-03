@@ -1581,6 +1581,14 @@ bool Installer::syncExtraDesktops(const InstalledApp& app, std::string& error) {
         const auto position = line.find(app.appimagePath.string());
         if (position != std::string::npos) {
           image_args = line.substr(position + app.appimagePath.string().size());
+          // The original Exec usually quotes the image path; drop the closing quote
+          // and leading spaces, then re-add a single space before the arguments.
+          while (!image_args.empty() && (image_args.front() == '"' || image_args.front() == ' ')) {
+            image_args.erase(0, 1);
+          }
+          if (!image_args.empty()) {
+            image_args = " " + image_args;
+          }
         }
         break;
       }
