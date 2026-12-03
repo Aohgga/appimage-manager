@@ -196,5 +196,12 @@
   "details.launch-args.desc": "Inserted after the image path (shell syntax allowed)",
   "details.launch-env": "Environment",
   "details.launch-env.desc": "KEY=VALUE pairs separated by spaces",
-  "notice.launch-config-saved": "Launch settings saved"
+  "notice.launch-config-saved": "Launch settings saved",
+  "details.desktop-name": "Desktop name",
+  "details.desktop-name.desc": "Overrides the name shown in the app menu",
+  "details.desktop-comment": "Comment",
+  "details.desktop-comment-placeholder": "Short description",
+  "details.desktop-categories": "Categories",
+  "details.desktop-categories.desc": "Semicolon-separated desktop categories",
+  "cli.desktop-usage": "usage: appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n"
 }

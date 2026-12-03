@@ -6,6 +6,7 @@
 #include "app/deferred_call_poll_source.h"
 #include "app/dnd.h"
 #include "app/installer.h"
+#include "app/desktop_override.h"
 #include "app/launch_config.h"
 #include "app/log.h"
 #include "app/main_loop.h"
@@ -132,6 +133,10 @@ constexpr std::uint32_t kBtnLeft = 0x110;
         }
         m_launchEnv += env;
       }
+      const auto desktop_override = loadDesktopOverride(*m_detailsSlug);
+      m_desktopName = desktop_override.name;
+      m_desktopComment = desktop_override.comment;
+      m_desktopCategories = desktop_override.categories;
     }
 
     if (m_path.has_value()) {
@@ -189,7 +194,7 @@ constexpr std::uint32_t kBtnLeft = 0x110;
                     manager ? m_config.windowWidth : (m_settingsOnly ? 980 : (detail_window ? 640 : 560))
                 ),
                 .height = static_cast<std::uint32_t>(
-                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 600 : 320))
+                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 760 : 320))
                 ),
                 .minWidth = static_cast<std::uint32_t>(manager ? 640 : (m_settingsOnly ? 640 : 480)),
                 .minHeight = static_cast<std::uint32_t>(

@@ -196,5 +196,12 @@
   "details.launch-args.desc": "写在镜像路径之后（支持 shell 语法）",
   "details.launch-env": "环境变量",
   "details.launch-env.desc": "用空格分隔的 KEY=VALUE",
-  "notice.launch-config-saved": "启动设置已保存"
+  "notice.launch-config-saved": "启动设置已保存",
+  "details.desktop-name": "桌面名称",
+  "details.desktop-name.desc": "覆盖应用菜单里显示的名称",
+  "details.desktop-comment": "描述",
+  "details.desktop-comment-placeholder": "简短描述",
+  "details.desktop-categories": "分类",
+  "details.desktop-categories.desc": "分号分隔的 desktop 分类",
+  "cli.desktop-usage": "用法：appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n"
 }

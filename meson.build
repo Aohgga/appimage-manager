@@ -40,6 +40,7 @@ app_sources = files(
   'src/app/cli.cpp',
   'src/app/config.cpp',
   'src/app/details_page.cpp',
+  'src/app/desktop_override.cpp',
   'src/app/install_page.cpp',
   'src/app/installer.cpp',
   'src/app/isolation.cpp',

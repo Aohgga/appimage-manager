@@ -321,6 +321,9 @@ private:
   std::optional<std::string> m_detailsSlug;
   std::string m_launchArgs;
   std::string m_launchEnv;
+  std::string m_desktopName;
+  std::string m_desktopComment;
+  std::string m_desktopCategories;
   AppConfig m_config;
   Installer m_installer;
   std::optional<AppImageInfo> m_info;

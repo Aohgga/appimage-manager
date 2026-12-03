@@ -27,6 +27,7 @@
 - **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`，支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
 - **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
 - **自定义启动**：详情窗口可给单个应用加启动参数和环境变量，写进它的启动器。
+- **桌面条目编辑**：详情窗口可改名称/描述/分类，覆盖值存 `~/.config/appimage-manager/desktop/<slug>.toml`，重建条目时生效。
 - **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `cache`）；全局默认 + 每应用右键覆盖。
 - **主题**：读取 Noctalia 渲染出的 `colors.toml`（`[colors]` / `[dark]` / `[light]`），没有模板时回退内置深浅配色。
 - **CLI**：`install` / `uninstall` / `list` / `update-check` / `update` / `--is-installed`，可脚本化。
@@ -204,7 +205,7 @@ sudo ninja -C build install   # 前缀默认 /usr/local
 
 - 拖入一个或多个 `.AppImage` 直接安装；从文件管理器打开会先显示安装窗口（安装 / 替换 / 同时保留）。
 - 双击应用行运行；选中后 `Del` 卸载；`Ctrl+F` 聚焦搜索；`↑`/`↓` 移动选择；`Ctrl+点击`/`Shift+点击` 多选、`Ctrl+A` 全选、`Del` 批量卸载。
-- 右键菜单「详情」打开单应用详情窗口：路径、桌面条目、更新信息、启动参数/环境变量、隔离与 PATH 开关、回滚。
+- 右键菜单「详情」打开单应用详情窗口：路径、桌面条目、更新信息、桌面名称/描述/分类、启动参数/环境变量、隔离与 PATH 开关、回滚。
 - 工具栏：搜索框、排序、刷新列表、检查/安装全部更新、打开应用目录、列表/网格切换、设置。
 
 ### CLI
@@ -216,6 +217,7 @@ appimage-manager uninstall <file.AppImage|slug>
 appimage-manager list [--json]
 appimage-manager export <slug> <dir>
 appimage-manager rollback <slug>
+appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]
 appimage-manager update-check
 appimage-manager update [--all] [<file.AppImage|slug>]
 appimage-manager --is-installed <file.AppImage>
@@ -311,6 +313,7 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 | PATH 链接 | `~/.local/bin/<slug>` |
 | 启动器 | `$XDG_DATA_HOME/appimage-manager/launchers/<slug>` |
 | 启动配置 | `~/.config/appimage-manager/launch/<slug>.toml`（参数与环境变量） |
+| 桌面条目覆盖 | `~/.config/appimage-manager/desktop/<slug>.toml`（名称/描述/分类） |
 | 隔离目录 | `~/Applications/.<AppImage 文件名>/`（`config` / `home` / `share` / `cache`） |
 | 上一版镜像 | `<AppImage>.old`（更新时保留，回滚时交换） |
 | 调试日志 | `$XDG_STATE_HOME/appimage-manager/debug.log` |

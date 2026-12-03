@@ -1,5 +1,6 @@
 #include "app/application.h"
 
+#include "app/desktop_override.h"
 #include "app/launch_config.h"
 
 #include <sstream>
@@ -105,6 +106,22 @@ void Application::buildDetailsUi(){
     }
   };
 
+  const auto save_desktop = [this, app] {
+    DesktopOverride override;
+    override.name = m_desktopName;
+    override.comment = m_desktopComment;
+    override.categories = m_desktopCategories;
+    saveDesktopOverride(app.appimagePath.stem().string(), override);
+    std::string error;
+    if (m_installer.refreshDesktop(app, error)) {
+      m_apps = m_installer.listInstalled();
+      m_pendingRefresh = true;
+      m_surface->requestLayout();
+    } else if (m_status != nullptr) {
+      m_status->setText(error);
+    }
+  };
+
   m_root = ui::column(
       {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
        .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity), .fillWidth = true, .clipChildren = true},
@@ -148,6 +165,42 @@ void Application::buildDetailsUi(){
           )
       ),
       ui::separator({}),
+      settingsRow(
+          i18n::tr("details.desktop-name"), i18n::tr("details.desktop-name.desc"),
+          ui::input(
+              {
+                  .value = m_desktopName,
+                  .placeholder = app.name,
+                  .width = 260.0F,
+                  .onChange = [this](const std::string& value) { m_desktopName = value; },
+                  .onFocusLoss = save_desktop,
+              }
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.desktop-comment"), "",
+          ui::input(
+              {
+                  .value = m_desktopComment,
+                  .placeholder = i18n::tr("details.desktop-comment-placeholder"),
+                  .width = 260.0F,
+                  .onChange = [this](const std::string& value) { m_desktopComment = value; },
+                  .onFocusLoss = save_desktop,
+              }
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.desktop-categories"), i18n::tr("details.desktop-categories.desc"),
+          ui::input(
+              {
+                  .value = m_desktopCategories,
+                  .placeholder = "Utility;",
+                  .width = 260.0F,
+                  .onChange = [this](const std::string& value) { m_desktopCategories = value; },
+                  .onFocusLoss = save_desktop,
+              }
+          )
+      ),
       settingsRow(
           i18n::tr("details.launch-args"), i18n::tr("details.launch-args.desc"),
           ui::input(

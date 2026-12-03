@@ -122,6 +122,9 @@ public:
   // Rewrites the launcher (after launch args/env or isolation changes).
   bool refreshLauncher(const InstalledApp& app) const;
 
+  // Rewrites the desktop entry and icon (after a desktop override change).
+  bool refreshDesktop(const InstalledApp& app, std::string& error);
+
   // Swaps the image with <image>.old, restoring the previous version.
   bool rollback(InstalledApp& app, std::string& error);
 

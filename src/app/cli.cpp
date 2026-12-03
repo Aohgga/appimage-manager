@@ -1,5 +1,6 @@
 #include "app/cli.h"
 
+#include "app/desktop_override.h"
 #include "app/installer.h"
 
 #include "core/files/resource_paths.h"
@@ -94,6 +95,7 @@ void printUsage() {
       "  appimage-manager list [--json]\n"
       "  appimage-manager export <slug> <dir>\n"
       "  appimage-manager rollback <slug>\n"
+      "  appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n"
       "  appimage-manager update-check\n"
       "  appimage-manager update [--all] [<file.AppImage|slug>]\n"
       "  appimage-manager --is-installed <file.AppImage>\n"
@@ -304,6 +306,40 @@ int commandUpdate(Installer& installer, int argc, char** argv) {
   return failures == 0 ? 0 : 1;
 }
 
+int commandSetDesktop(Installer& installer, int argc, char** argv) {
+  if (argc < 3) {
+    std::fputs(i18n::tr("cli.desktop-usage").c_str(), stderr);
+    return 2;
+  }
+  auto app = findInstalled(installer, argv[2]);
+  if (!app.has_value()) {
+    std::fprintf(stderr, i18n::tr("cli.not-found").c_str(), argv[2]);
+    return 1;
+  }
+  DesktopOverride override = loadDesktopOverride(app->appimagePath.stem().string());
+  for (int index = 3; index < argc; ++index) {
+    const std::string arg = argv[index];
+    if (arg == "--name" && index + 1 < argc) {
+      override.name = argv[++index];
+    } else if (arg == "--comment" && index + 1 < argc) {
+      override.comment = argv[++index];
+    } else if (arg == "--categories" && index + 1 < argc) {
+      override.categories = argv[++index];
+    } else {
+      std::fprintf(stderr, i18n::tr("cli.unknown-option").c_str(), arg.c_str());
+      return 2;
+    }
+  }
+  saveDesktopOverride(app->appimagePath.stem().string(), override);
+  std::string error;
+  if (!installer.refreshDesktop(*app, error)) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return 1;
+  }
+  std::printf("%s\n", app->desktopPath.c_str());
+  return 0;
+}
+
 int commandRollback(Installer& installer, int argc, char** argv) {
   if (argc < 3) {
     std::fputs(i18n::tr("cli.missing-path-slug").c_str(), stderr);
@@ -373,10 +409,11 @@ int runCli(int argc, char** argv) {
   const bool is_update = command == "update";
   const bool is_export = command == "export";
   const bool is_rollback = command == "rollback";
+  const bool is_set_desktop = command == "set-desktop";
   const bool is_version = command == "--version" || command == "-V";
   const bool is_help = command == "--help" || command == "-h" || command == "help";
   if (!is_version && !is_help && !is_install && !is_uninstall && !is_list && !is_is_installed && !is_update_check &&
-      !is_update && !is_export && !is_rollback) {
+      !is_update && !is_export && !is_rollback && !is_set_desktop) {
     // Not a command: the first argument is an AppImage path for the install window.
     // Return before configuring the asset roots; the GUI configures them itself and a
     // second setAssetRoots() after an asset lookup aborts the process.
@@ -417,6 +454,9 @@ int runCli(int argc, char** argv) {
   }
   if (is_rollback) {
     return commandRollback(installer, argc, argv);
+  }
+  if (is_set_desktop) {
+    return commandSetDesktop(installer, argc, argv);
   }
   if (is_list) {
     bool json = false;

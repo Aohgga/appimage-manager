@@ -1,5 +1,6 @@
 #include "app/installer.h"
 
+#include "app/desktop_override.h"
 #include "app/launch_config.h"
 
 #include "app/updater.h"
@@ -565,22 +566,28 @@ std::optional<std::filesystem::path> writeDesktopEntry(
     desktop_path = *existing;
   }
 
+  // User overrides win over the values extracted from the image.
+  const DesktopOverride override = loadDesktopOverride(slug);
+  const std::string desktop_name = override.name.empty() ? name : override.name;
+  const std::string desktop_comment = override.comment.empty() ? bundled.comment : override.comment;
+  const std::string desktop_categories =
+      override.categories.empty() ? (bundled.categories.empty() ? "Utility;" : bundled.categories)
+                                  : override.categories;
   std::string desktop = "[Desktop Entry]\n"
                         "Type=Application\n"
-                        "Name=" + escapeDesktopValue(cleanDesktopValue(name)) + "\n";
+                        "Name=" + escapeDesktopValue(cleanDesktopValue(desktop_name)) + "\n";
   if (!bundled.generic_name.empty()) {
     desktop += "GenericName=" + escapeDesktopValue(bundled.generic_name) + "\n";
   }
-  if (!bundled.comment.empty()) {
-    desktop += "Comment=" + escapeDesktopValue(bundled.comment) + "\n";
+  if (!desktop_comment.empty()) {
+    desktop += "Comment=" + escapeDesktopValue(desktop_comment) + "\n";
   }
   // The launcher owns the runner and the isolated environment; the desktop entry
   // only has to start it.
   desktop += "Exec=\"" + quoteExecArgument(launcher.string()) + "\" %U\n";
   desktop += "Icon=" + slug + "\n";
   desktop += "Terminal=false\n";
-  desktop +=
-      "Categories=" + escapeDesktopValue(bundled.categories.empty() ? "Utility;" : bundled.categories) + "\n";
+  desktop += "Categories=" + escapeDesktopValue(desktop_categories) + "\n";
   if (!bundled.mime_types.empty()) {
     desktop += "MimeType=" + escapeDesktopValue(bundled.mime_types) + "\n";
   }
@@ -1307,6 +1314,15 @@ void Installer::applyIsolation(const InstalledApp& app) const {
 }
 
 bool Installer::refreshLauncher(const InstalledApp& app) const { return writeLauncher(app); }
+
+bool Installer::refreshDesktop(const InstalledApp& app, std::string& error) {
+  InstalledApp target = app;
+  if (!registerDesktop(target)) {
+    error = i18n::tr("error.desktop-write");
+    return false;
+  }
+  return true;
+}
 
 void Installer::setIsolation(const InstalledApp& app, const IsolationState& state) {
   saveIsolationOverride(app.appimagePath.stem().string(), state, loadIsolationDefaults());
