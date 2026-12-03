@@ -162,5 +162,8 @@
   "menu.enable-isolation-home": "Isolate HOME",
   "menu.disable-isolation-home": "Stop isolating HOME",
   "notice.isolation-enabled": "Isolation enabled; restart the app to apply",
-  "notice.isolation-disabled": "Isolation disabled; restart the app to use the original config"
+  "notice.isolation-disabled": "Isolation disabled; restart the app to use the original config",
+  "error.not-appimage": "Not a valid AppImage (missing ELF runtime)",
+  "manager.batch-checking": "Checking",
+  "manager.batch-updating": "Updating"
 }

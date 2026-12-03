@@ -322,6 +322,8 @@ int runCli(int argc, char** argv) {
 
   Installer installer;
   installer.setAppsDir(configuredAppsDir());
+  // Keep launchers in sync with the on-disk config even when only the CLI runs.
+  installer.syncIsolation();
 
   if (is_install) {
     return commandInstall(installer, argc, argv);

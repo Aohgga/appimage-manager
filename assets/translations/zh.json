@@ -162,5 +162,8 @@
   "menu.enable-isolation-home": "隔离 HOME",
   "menu.disable-isolation-home": "取消 HOME 隔离",
   "notice.isolation-enabled": "已开启隔离，重启应用生效",
-  "notice.isolation-disabled": "已关闭隔离，重启应用恢复原配置"
+  "notice.isolation-disabled": "已关闭隔离，重启应用恢复原配置",
+  "error.not-appimage": "不是有效的 AppImage（缺少 ELF 运行时）",
+  "manager.batch-checking": "检查中",
+  "manager.batch-updating": "更新中"
 }

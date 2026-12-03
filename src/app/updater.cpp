@@ -6,11 +6,13 @@
 #include <glib.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace aim {
@@ -61,55 +63,70 @@ int progressCallback(void* user, curl_off_t total, curl_off_t now, curl_off_t, c
 }
 
 // libcurl keeps the download cancellable and reports progress, unlike a curl subprocess.
+// Flaky proxies and mobile links are common, so the transfer is retried; a cancel
+// request is not.
 bool downloadTo(
     const std::string& url, const std::filesystem::path& path, std::string& error,
     std::function<void(double)> progress = {}, std::atomic<bool>* cancel = nullptr,
     const std::vector<std::string>& headers = {}, std::uintmax_t expected = 0
 ) {
-  CURL* handle = curl_easy_init();
-  if (handle == nullptr) {
-    error = i18n::tr("error.network-init");
-    return false;
-  }
-  FILE* file = std::fopen(path.c_str(), "wb");
-  if (file == nullptr) {
+  constexpr int kAttempts = 3;
+  for (int attempt = 0; attempt < kAttempts; ++attempt) {
+    if (attempt > 0) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(400 * attempt));
+    }
+    CURL* handle = curl_easy_init();
+    if (handle == nullptr) {
+      error = i18n::tr("error.network-init");
+      return false;
+    }
+    FILE* file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) {
+      curl_easy_cleanup(handle);
+      error = i18n::tr("error.cannot-write") + path.string();
+      return false;
+    }
+    DownloadSink sink{.file = file, .progress = &progress, .cancel = cancel, .expected = expected};
+    curl_easy_setopt(handle, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(handle, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(handle, CURLOPT_FAILONERROR, 1L);
+    curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 30L);
+    curl_easy_setopt(handle, CURLOPT_USERAGENT, "appimage-manager");
+    curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, writeCallback);
+    curl_easy_setopt(handle, CURLOPT_WRITEDATA, &sink);
+    curl_easy_setopt(handle, CURLOPT_XFERINFOFUNCTION, progressCallback);
+    curl_easy_setopt(handle, CURLOPT_XFERINFODATA, &sink);
+    curl_easy_setopt(handle, CURLOPT_NOPROGRESS, 0L);
+    struct curl_slist* header_list = nullptr;
+    for (const auto& header : headers) {
+      header_list = curl_slist_append(header_list, header.c_str());
+    }
+    if (header_list != nullptr) {
+      curl_easy_setopt(handle, CURLOPT_HTTPHEADER, header_list);
+    }
+    const CURLcode code = curl_easy_perform(handle);
+    long status = 0;
+    curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
+    if (header_list != nullptr) {
+      curl_slist_free_all(header_list);
+    }
     curl_easy_cleanup(handle);
-    error = i18n::tr("error.cannot-write") + path.string();
-    return false;
-  }
-  DownloadSink sink{.file = file, .progress = &progress, .cancel = cancel, .expected = expected};
-  curl_easy_setopt(handle, CURLOPT_URL, url.c_str());
-  curl_easy_setopt(handle, CURLOPT_FOLLOWLOCATION, 1L);
-  curl_easy_setopt(handle, CURLOPT_FAILONERROR, 1L);
-  curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 30L);
-  curl_easy_setopt(handle, CURLOPT_USERAGENT, "appimage-manager");
-  curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, writeCallback);
-  curl_easy_setopt(handle, CURLOPT_WRITEDATA, &sink);
-  curl_easy_setopt(handle, CURLOPT_XFERINFOFUNCTION, progressCallback);
-  curl_easy_setopt(handle, CURLOPT_XFERINFODATA, &sink);
-  curl_easy_setopt(handle, CURLOPT_NOPROGRESS, 0L);
-  struct curl_slist* header_list = nullptr;
-  for (const auto& header : headers) {
-    header_list = curl_slist_append(header_list, header.c_str());
-  }
-  if (header_list != nullptr) {
-    curl_easy_setopt(handle, CURLOPT_HTTPHEADER, header_list);
-  }
-  const CURLcode code = curl_easy_perform(handle);
-  long status = 0;
-  curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
-  if (header_list != nullptr) {
-    curl_slist_free_all(header_list);
-  }
-  curl_easy_cleanup(handle);
-  std::fclose(file);
-  if (code != CURLE_OK) {
+    std::fclose(file);
+    if (code == CURLE_OK) {
+      return true;
+    }
     std::error_code remove_error;
     std::filesystem::remove(path, remove_error);
-    error = code == CURLE_ABORTED_BY_CALLBACK ? i18n::tr("update.cancelled") : url + "（HTTP " + std::to_string(status) + "）";
-    return false;
+    if (code == CURLE_ABORTED_BY_CALLBACK) {
+      error = i18n::tr("update.cancelled");
+      return false;
+    }
+    if (attempt + 1 == kAttempts) {
+      error = url + "（HTTP " + std::to_string(status) + "）";
+      return false;
+    }
   }
-  return true;
+  return false;
 }
 
 std::string readWholeFile(const std::filesystem::path& path) {

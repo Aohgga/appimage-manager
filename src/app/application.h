@@ -351,6 +351,7 @@ private:
 
   std::unique_ptr<BatchJob> m_batchJob;
   std::thread m_batchThread;
+  int m_batchProcessed = 0;
   std::unique_ptr<UpdateJob> m_updateJob;
   std::thread m_updateThread;
   std::unique_ptr<InstallJob> m_installJob;

@@ -139,9 +139,12 @@ std::optional<std::uint64_t> findSquashfsOffset(const std::filesystem::path& pat
     return std::nullopt;
   }
   constexpr std::array<char, 4> magic{'h', 's', 'q', 's'};
+  // The runtime and its squashfs live at the start of the file. Cap the scan so a
+  // corrupt or non-AppImage file cannot make us read gigabytes.
+  constexpr std::uint64_t kMaxScan = 16ULL << 20;
   std::vector<char> buffer(1 << 20);
   std::uint64_t position = 0;
-  while (file) {
+  while (file && position < kMaxScan) {
     file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
     const auto count = static_cast<std::size_t>(file.gcount());
     if (count < magic.size()) {
@@ -311,6 +314,19 @@ BundledEntry extractBundledEntry(const std::filesystem::path& appimage) {
 void removeFileQuietly(const std::filesystem::path& path) {
   std::error_code error;
   std::filesystem::remove(path, error);
+}
+
+// Every type-2 AppImage starts with an ELF runtime; refuse to "install" arbitrary
+// files that merely end in .AppImage.
+bool isElfExecutable(const std::filesystem::path& path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file) {
+    return false;
+  }
+  unsigned char magic[4] = {};
+  file.read(reinterpret_cast<char*>(magic), sizeof(magic));
+  return file.gcount() == static_cast<std::streamsize>(sizeof(magic)) && magic[0] == 0x7F && magic[1] == 'E' &&
+      magic[2] == 'L' && magic[3] == 'F';
 }
 
 // All portable data for one image lives in a single hidden directory next to it:
@@ -695,6 +711,10 @@ bool Installer::isInstalled(const std::string& slug) const {
 
 InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
   InstallResult result;
+  if (!isElfExecutable(info.path)) {
+    result.message = i18n::tr("error.not-appimage");
+    return result;
+  }
   std::error_code error;
   std::filesystem::create_directories(m_appsDir, error);
   std::filesystem::create_directories(m_applicationsDir, error);
@@ -1090,6 +1110,9 @@ std::string shellQuote(std::string_view value) {
 } // namespace
 
 bool Installer::addToPath(const InstalledApp& app) {
+  if (!writeLauncher(app)) {
+    return false;
+  }
   std::error_code error;
   const auto dir = userBinDir();
   std::filesystem::create_directories(dir, error);
@@ -1130,7 +1153,10 @@ bool Installer::isOnPath(const InstalledApp& app) const {
       path = true;
     }
   }
-  return marker && path;
+  std::error_code launcher_error;
+  const bool launcher_ok =
+      std::filesystem::is_regular_file(launcherPath(app.appimagePath.stem().string()), launcher_error);
+  return marker && path && launcher_ok;
 }
 
 bool Installer::removeFromPath(const InstalledApp& app) {

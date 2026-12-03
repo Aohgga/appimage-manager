@@ -577,6 +577,14 @@ void Application::pollBatchJob(){
   }
   BatchJob& job = *m_batchJob;
   if (!job.done.load(std::memory_order_acquire)) {
+    const int processed = job.processed.load(std::memory_order_relaxed);
+    if (m_count != nullptr && processed != m_batchProcessed) {
+      m_batchProcessed = processed;
+      m_count->setText(
+          i18n::tr(job.download ? "manager.batch-updating" : "manager.batch-checking") + " " +
+          std::to_string(processed) + "/" + std::to_string(job.total)
+      );
+    }
     return;
   }
   if (m_batchThread.joinable()) {
@@ -589,6 +597,7 @@ void Application::pollBatchJob(){
   const std::string error = job.error;
   auto updates = std::move(job.updates);
   m_batchJob.reset();
+  m_batchProcessed = 0;
   AIM_LOG("batch: done download=%d ok=%d updated=%d", download ? 1 : 0, ok ? 1 : 0, updated);
 
   if (download) {
@@ -742,12 +751,14 @@ void Application::pollInstallJob(){
 
 std::unique_ptr<Node> Application::appIcon(const InstalledApp& app, float size){
   const auto icon_path = m_installer.iconFor(app);
-  auto icon = ui::image({.fit = ImageFit::Contain, .width = size, .height = size});
-  if (icon_path.has_value()) {
-    auto& renderer = m_surface->renderTarget().renderer();
-    icon->setSourceFile(renderer, icon_path->string());
-    icon->setAsyncReadyCallback([this] { m_surface->requestRedraw(); });
+  if (!icon_path.has_value()) {
+    // No bundled and no cached icon: show a neutral placeholder instead of a blank slot.
+    return ui::glyph({.glyph = "package", .glyphSize = size, .color = colorSpecFromRole(ColorRole::OnSurfaceVariant)});
   }
+  auto icon = ui::image({.fit = ImageFit::Contain, .width = size, .height = size});
+  auto& renderer = m_surface->renderTarget().renderer();
+  icon->setSourceFile(renderer, icon_path->string());
+  icon->setAsyncReadyCallback([this] { m_surface->requestRedraw(); });
   return icon;
 }
 
@@ -1033,6 +1044,18 @@ void Application::buildManagerUi(){
   scroll->content()->setAlign(FlexAlign::Stretch);
   scroll->content()->addChild(std::move(host));
 
+  std::string count_text;
+  bool notice_active = false;
+  if (m_batchJob != nullptr) {
+    count_text = i18n::tr(m_batchJob->download ? "manager.batch-updating" : "manager.batch-checking") + " " +
+        std::to_string(m_batchJob->processed.load(std::memory_order_relaxed)) + "/" +
+        std::to_string(m_batchJob->total);
+  } else if (!m_notice.empty()) {
+    count_text = m_notice;
+    notice_active = true;
+  } else {
+    count_text = std::to_string(m_apps.size()) + i18n::tr("manager.count.suffix");
+  }
   auto toolbar = ui::row(
       {.align = FlexAlign::Center, .gap = Style::spaceSm, .padding = Style::spaceSm, .fillWidth = true,
        .height = kToolbarHeight},
@@ -1041,10 +1064,10 @@ void Application::buildManagerUi(){
           ui::label(
               {
                   .out = &m_count,
-                  .text = m_notice.empty() ? std::to_string(m_apps.size()) + i18n::tr("manager.count.suffix") : m_notice,
+                  .text = count_text,
                   .fontSize = Style::fontSizeCaption,
                   .color = colorSpecFromRole(
-                      m_notice.empty() ? ColorRole::OnSurfaceVariant : ColorRole::Error
+                      notice_active ? ColorRole::Error : ColorRole::OnSurfaceVariant
                   ),
                   .maxLines = 1,
                   .ellipsize = TextEllipsize::End,
