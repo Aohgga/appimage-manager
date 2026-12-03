@@ -109,6 +109,11 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     setPalette(noctaliaPalette(m_config.scheme));
     codecs::installImageDecoder();
     m_installer.setAppsDir(m_config.installDir);
+    if (!m_path.has_value() && !m_settingsOnly) {
+      // The AppImage runtime picks the portable dirs up by name; keep them in sync
+      // with config.toml so a defaults change applies to every image.
+      m_installer.syncIsolation();
+    }
 
     if (m_path.has_value()) {
       std::string error;
@@ -741,6 +746,9 @@ std::string Application::foldCase(std::string_view value){
     setPalette(noctaliaPalette(m_config.scheme));
     i18n::Service::instance().setLanguage(m_config.language);
     m_installer.setAppsDir(m_config.installDir);
+    if (!m_path.has_value() && !m_settingsOnly) {
+      m_installer.syncIsolation();
+    }
     if (m_renderer != nullptr) {
       m_renderer->setTextFontFamily(
           m_config.fontFamily.empty() ? text::resolveFontFamily("") : m_config.fontFamily

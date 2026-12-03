@@ -32,6 +32,10 @@ struct AppConfig {
   int windowHeight = 640;
   int sortOrder = 0; // 0 name, 1 size, 2 installed time
   std::string language; // empty = auto, "zh" / "en"
+  // Portable isolation defaults: create <image>.config / <image>.home next to the
+  // AppImage so the runtime keeps the app's files there instead of the real home.
+  bool isolateConfig = false;
+  bool isolateHome = false;
 };
 
 std::string trimText(std::string_view text);

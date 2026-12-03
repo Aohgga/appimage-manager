@@ -60,7 +60,8 @@ scripts/verify-ui.sh manager        # 主界面
 - `src/app/manager_page.cpp` — 管理器视图、工具栏、列表/网格、右键菜单、更新/安装任务、拖放
 - `src/app/settings_page.cpp` — 设置页、搜索过滤、重置、紧凑菜单开关
 - `src/app/install_page.cpp` — 安装视图
-- `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标、PATH 链接
+- `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标、PATH 链接、启动器、portable 隔离目录
+- `src/app/isolation.h` / `isolation.cpp` — 每应用隔离状态（覆盖文件）与默认值
 - `src/app/log.h` / `log.cpp` — 调试日志（设置 → 行为 → 调试日志，或 `APPIMAGE_MANAGER_DEBUG=1`），路径 `$XDG_STATE_HOME/appimage-manager/debug.log`
 - `src/app/decoration.cpp` — xdg-decoration（SSD/CSD 切换）
 - `src/app/main_loop.cpp` — 主循环（poll 源、帧工作、DeferredCall 驱动）

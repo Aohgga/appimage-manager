@@ -256,6 +256,10 @@ AppConfig loadConfig() {
       config.sortOrder = std::clamp(std::atoi(value.c_str()), 0, 2);
     } else if (key == "language") {
       config.language = value;
+    } else if (key == "isolate_config") {
+      config.isolateConfig = value == "true";
+    } else if (key == "isolate_home") {
+      config.isolateHome = value == "true";
     } else if (key == "decoration") {
       // Older configs stored 0 auto / 1 server / 2 client.
       config.useSSD = std::atoi(value.c_str()) != 2;
@@ -313,6 +317,8 @@ void saveConfig(const AppConfig& config) {
   file << "window_height = " << config.windowHeight << "\n";
   file << "sort_order = " << config.sortOrder << "\n";
   file << "language = \"" << tomlEscape(config.language) << "\"\n";
+  file << "isolate_config = " << (config.isolateConfig ? "true" : "false") << "\n";
+  file << "isolate_home = " << (config.isolateHome ? "true" : "false") << "\n";
   file.close();
   if (!file) {
     std::filesystem::remove(temp, error);

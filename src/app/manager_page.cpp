@@ -228,6 +228,17 @@ void Application::openAppMenu(const InstalledApp& app, float x, float y, std::ui
   } else {
     entries.push_back({.id = 7, .label = i18n::tr("menu.add-path"), .glyph = "plus"});
   }
+  const auto isolation = m_installer.isolationFor(app);
+  entries.push_back({
+      .id = 8,
+      .label = isolation.config ? i18n::tr("menu.disable-isolation") : i18n::tr("menu.enable-isolation"),
+      .glyph = "shield",
+  });
+  entries.push_back({
+      .id = 9,
+      .label = isolation.home ? i18n::tr("menu.disable-isolation-home") : i18n::tr("menu.enable-isolation-home"),
+      .glyph = "home",
+  });
   entries.push_back({.id = 3, .label = "", .separator = true});
   entries.push_back({.id = 4, .label = i18n::tr("common.trash"), .glyph = "trash", .destructive = true});
   m_contextMenu->open(ContextMenuPopupRequest{
@@ -295,6 +306,24 @@ void Application::appMenuAction(const InstalledApp& app, std::int32_t id){
       refreshManager(i18n::tr("error.path-link"));
     }
     break;
+  case 8: {
+    auto state = m_installer.isolationFor(app);
+    state.config = !state.config;
+    m_installer.setIsolation(app, state);
+    refreshManager(
+        state.config ? i18n::tr("notice.isolation-enabled") : i18n::tr("notice.isolation-disabled")
+    );
+    break;
+  }
+  case 9: {
+    auto state = m_installer.isolationFor(app);
+    state.home = !state.home;
+    m_installer.setIsolation(app, state);
+    refreshManager(
+        state.home ? i18n::tr("notice.isolation-enabled") : i18n::tr("notice.isolation-disabled")
+    );
+    break;
+  }
   case 4:
     requestUninstall(app);
     break;

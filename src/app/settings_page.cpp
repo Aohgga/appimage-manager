@@ -540,6 +540,44 @@ void Application::buildSettingsUi(){
                             }
                         )
                     )
+                ),
+                settingsRow(
+                    i18n::tr("settings.isolate-config"), i18n::tr("settings.isolate-config.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.isolateConfig,
+                                .onChange = [this](bool value) {
+                                  m_config.isolateConfig = value;
+                                  saveConfig(m_config);
+                                  // The runtime reads the portable dirs by name, so a
+                                  // sync here is all it takes; restart apps to apply.
+                                  m_installer.syncIsolation();
+                                  m_pendingRefresh = true;
+                                  m_surface->requestLayout();
+                                },
+                            }
+                        )
+                    )
+                ),
+                settingsRow(
+                    i18n::tr("settings.isolate-home"), i18n::tr("settings.isolate-home.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.isolateHome,
+                                .onChange = [this](bool value) {
+                                  m_config.isolateHome = value;
+                                  saveConfig(m_config);
+                                  m_installer.syncIsolation();
+                                  m_pendingRefresh = true;
+                                  m_surface->requestLayout();
+                                },
+                            }
+                        )
+                    )
                 )
             )
         ),

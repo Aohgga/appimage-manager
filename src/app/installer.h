@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/isolation.h"
 #include "app/updater.h"
 
 #include <atomic>
@@ -101,16 +102,35 @@ public:
   // elsewhere (selected at build time by meson's appimage_runner option).
   bool launch(const InstalledApp& app) const;
 
+  // Portable isolation: creates/removes `<image>.config`, `<image>.home`,
+  // `<image>.share`, `<image>.cache` next to the image. The AppImage runtime
+  // redirects XDG_CONFIG_HOME / HOME itself, so no launcher or desktop rewrite
+  // is needed. Disabling renames the directory to `.off` instead of deleting it.
+  IsolationState isolationFor(const InstalledApp& app) const;
+  void applyIsolation(const InstalledApp& app) const;
+  void setIsolation(const InstalledApp& app, const IsolationState& state);
+  // Applies the current defaults/overrides to every AppImage in the applications
+  // directory; idempotent, called at startup and after the defaults change.
+  void syncIsolation() const;
+
   // Opens the applications directory in the user's file manager.
   bool openAppsDir() const;
 
 private:
   bool registerDesktop(InstalledApp& app);
 
+  // Launcher script started by the GUI, the desktop entry and the PATH link. It
+  // exports the isolated XDG/HOME variables (appimage-run caches the image, so the
+  // runtime's own portable detection cannot see the original directories).
+  std::filesystem::path launcherPath(const std::string& slug) const;
+  bool writeLauncher(const InstalledApp& app, const IsolationState& state) const;
+  bool writeLauncher(const InstalledApp& app) const;
+
   std::filesystem::path m_appsDir;
   std::filesystem::path m_applicationsDir;
   std::filesystem::path m_iconsDir;
   std::filesystem::path m_themeIconsDir;
+  std::filesystem::path m_launcherDir;
 };
 
 } // namespace aim

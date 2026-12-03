@@ -155,3 +155,20 @@
   pkg-config 依赖、把 noctalia 的 `lib/` 复制进源码树、跑 meson/ninja。
 - 验证：`nix build .#`（appimage-run）与 `appimageRunner = "direct"` 的表达式构建都通过，
   两种产物的 desktop `Exec=` 不同；direct 版二进制里没有 `appimage-run` 字符串。
+
+## 18. 配置隔离（portable，2026-12）
+
+- AppImage runtime 自带 portable mode：镜像旁存在 `<image>.config` / `<image>.home` 时自动设置
+  `XDG_CONFIG_HOME` / `HOME`。参考 AppManager 的 "true isolated portable mode" 用的是同一机制。
+- **坑**：NixOS 的 `appimage-run` 先把镜像缓存到 `~/.cache/appimage-run/<hash>` 再运行，
+  runtime 的 portable 检测作用在缓存路径上，原目录的 `.config`/`.home` 不生效（探针
+  AppImage 实测：目录存在但 `XDG_CONFIG_HOME` 未设置）。所以必须加启动器显式导出环境变量。
+- 方案：`$XDG_DATA_HOME/appimage-manager/launchers/<slug>` 由 GUI、desktop `Exec=`、PATH 链接
+  统一调用；启动器按隔离状态 export `XDG_CONFIG_HOME` / `HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME`
+  后 `exec appimage-run <image>`（direct 构建则是 `exec <image>`）。
+- 状态：全局默认在 `config.toml` 的 `isolate_config` / `isolate_home`；每应用覆盖在
+  `~/.config/appimage-manager/isolation/<slug>.toml`（与默认相同则删除）。
+- 关闭隔离不删数据：目录改名为 `.off`，重新开启改回来；`.off` 重名时加数字后缀。
+- 旧 desktop 条目（`Exec=appimage-run "..."`）由 `refreshStale()` 检测到不含启动器路径后重建一次。
+- 验证：探针 AppImage（真实 runtime + 自制 AppRun 打印环境）+ CLI 安装，确认 launcher 导出、
+  desktop 指向 launcher、`.off` 改名与恢复、旧条目迁移。

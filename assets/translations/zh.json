@@ -152,5 +152,15 @@
   "settings.compact-menus.desc": "行高更短，字体大小不变",
   "manager.check-all": "检查全部更新",
   "manager.update-all": "安装全部更新",
-  "manager.updating": "正在更新…"
+  "manager.updating": "正在更新…",
+  "settings.isolate-config": "隔离应用配置",
+  "settings.isolate-config.desc": "在 AppImage 旁创建 .config 目录，应用的配置和缓存写在那里，不进 ~/.config。重启应用生效。",
+  "settings.isolate-home": "同时隔离 HOME",
+  "settings.isolate-home.desc": "给应用独立的 HOME（.home/.share/.cache），它看不到真实主目录，文件对话框和下载位置会变。重启应用生效。",
+  "menu.enable-isolation": "隔离配置目录",
+  "menu.disable-isolation": "取消配置隔离",
+  "menu.enable-isolation-home": "隔离 HOME",
+  "menu.disable-isolation-home": "取消 HOME 隔离",
+  "notice.isolation-enabled": "已开启隔离，重启应用生效",
+  "notice.isolation-disabled": "已关闭隔离，重启应用恢复原配置"
 }

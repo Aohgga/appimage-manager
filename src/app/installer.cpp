@@ -313,6 +313,41 @@ void removeFileQuietly(const std::filesystem::path& path) {
   std::filesystem::remove(path, error);
 }
 
+// Portable isolation directories live next to the image; the AppImage runtime
+// looks for them by name (<image>.config, <image>.home, ...).
+std::filesystem::path portablePath(const std::filesystem::path& appimage, std::string_view suffix) {
+  return std::filesystem::path(appimage.string() + std::string(suffix));
+}
+
+// Enables a portable directory by renaming a disabled copy back, or creates it.
+// Disabling renames it to `.off` so the app's data survives a toggle; an old
+// `.off` copy gets a numeric suffix instead of being overwritten.
+void setPortablePath(const std::filesystem::path& path, bool enabled) {
+  std::error_code error;
+  const std::filesystem::path off = path.string() + ".off";
+  if (enabled) {
+    if (std::filesystem::exists(path, error)) {
+      return;
+    }
+    if (std::filesystem::exists(off, error)) {
+      std::filesystem::rename(off, path, error);
+      if (!error) {
+        return;
+      }
+    }
+    std::filesystem::create_directories(path, error);
+    return;
+  }
+  if (!std::filesystem::exists(path, error)) {
+    return;
+  }
+  auto target = off;
+  for (int index = 1; std::filesystem::exists(target, error) && index < 10; ++index) {
+    target = std::filesystem::path(off.string() + "-" + std::to_string(index));
+  }
+  std::filesystem::rename(path, target, error);
+}
+
 // Desktop entry values escape backslashes; newlines/tabs were already folded to spaces
 // by cleanDesktopValue when the value was read.
 std::string escapeDesktopValue(std::string_view value) {
@@ -390,7 +425,7 @@ void exportIcon(
 // entry as a fresh install.
 std::optional<std::filesystem::path> writeDesktopEntry(
     const std::filesystem::path& applications_dir, const std::string& slug,
-    const std::filesystem::path& appimage, const BundledEntry& bundled, const std::string& name,
+    const std::filesystem::path& launcher, const BundledEntry& bundled, const std::string& name,
     const std::string& version
 ) {
   std::filesystem::path desktop_path = applications_dir / (slug + ".desktop");
@@ -407,12 +442,9 @@ std::optional<std::filesystem::path> writeDesktopEntry(
   if (!bundled.comment.empty()) {
     desktop += "Comment=" + escapeDesktopValue(bundled.comment) + "\n";
   }
-#if AIM_USE_APPIMAGE_RUN
-  desktop += "Exec=appimage-run \"" + quoteExecArgument(appimage.string()) + "\" %U\n";
-#else
-  // No wrapper on a normal distro: the image is the executable.
-  desktop += "Exec=\"" + quoteExecArgument(appimage.string()) + "\" %U\n";
-#endif
+  // The launcher owns the runner and the isolated environment; the desktop entry
+  // only has to start it.
+  desktop += "Exec=\"" + quoteExecArgument(launcher.string()) + "\" %U\n";
   desktop += "Icon=" + slug + "\n";
   desktop += "Terminal=false\n";
   desktop +=
@@ -462,7 +494,8 @@ Installer::Installer()
     : m_appsDir(std::filesystem::path(g_get_home_dir()) / "Applications"),
       m_applicationsDir(std::filesystem::path(g_get_user_data_dir()) / "applications"),
       m_iconsDir(std::filesystem::path(g_get_user_cache_dir()) / "appimage-manager" / "icons"),
-      m_themeIconsDir(std::filesystem::path(g_get_user_data_dir()) / "icons") {}
+      m_themeIconsDir(std::filesystem::path(g_get_user_data_dir()) / "icons"),
+      m_launcherDir(std::filesystem::path(g_get_user_data_dir()) / "appimage-manager" / "launchers") {}
 
 void Installer::setAppsDir(std::filesystem::path dir) {
   std::error_code error;
@@ -609,7 +642,17 @@ InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
   }
   const std::string version = bundled.version.empty() ? info.version : bundled.version;
 
-  const auto desktop_path = writeDesktopEntry(m_applicationsDir, final_slug, target, bundled, name, version);
+  InstalledApp applied;
+  applied.appimagePath = target;
+  applied.slug = final_slug;
+  applyIsolation(applied);
+  const auto launcher = launcherPath(final_slug);
+  if (!writeLauncher(applied)) {
+    result.message = i18n::tr("error.cannot-write") + launcher.string();
+    return result;
+  }
+
+  const auto desktop_path = writeDesktopEntry(m_applicationsDir, final_slug, launcher, bundled, name, version);
   if (!desktop_path.has_value()) {
     result.message = i18n::tr("error.desktop-write");
     return result;
@@ -712,7 +755,12 @@ bool Installer::registerDesktop(InstalledApp& app) {
   const std::string version = bundled.version.empty() ? info->version : bundled.version;
 
   exportIcon(bundled, slug, m_iconsDir, m_themeIconsDir);
-  const auto desktop_path = writeDesktopEntry(m_applicationsDir, slug, app.appimagePath, bundled, name, version);
+  applyIsolation(app);
+  const auto launcher = launcherPath(slug);
+  if (!writeLauncher(app)) {
+    return false;
+  }
+  const auto desktop_path = writeDesktopEntry(m_applicationsDir, slug, launcher, bundled, name, version);
   if (!bundled.temp.empty()) {
     std::error_code cleanup_error;
     std::filesystem::remove_all(bundled.temp, cleanup_error);
@@ -754,7 +802,24 @@ bool Installer::refreshStale(InstalledApp& app) {
   }
   const auto desktop_mtime = std::filesystem::last_write_time(app.desktopPath, error);
   if (!error && desktop_mtime >= appimage_mtime) {
-    return false;
+    // Older entries started the image directly; the launcher owns the isolated
+    // environment now, so rebuild once when the entry does not reference it.
+    const auto launcher = launcherPath(app.appimagePath.stem().string());
+    std::error_code launcher_error;
+    bool points_at_launcher = false;
+    if (std::filesystem::is_regular_file(launcher, launcher_error)) {
+      std::ifstream desktop_file(app.desktopPath);
+      for (std::string line; std::getline(desktop_file, line);) {
+        if (line.rfind("Exec=", 0) == 0 && line.find(launcher.string()) != std::string::npos) {
+          points_at_launcher = true;
+          break;
+        }
+      }
+    }
+    if (points_at_launcher) {
+      return false;
+    }
+    return registerDesktop(app);
   }
   return registerDesktop(app);
 }
@@ -892,6 +957,7 @@ std::filesystem::path userBinDir() {
 }
 
 constexpr std::string_view kPathLinkMarker = "appimage-manager path link";
+constexpr std::string_view kLauncherMarker = "appimage-manager launcher";
 
 // Single-quote the path for /bin/sh; a literal quote becomes '\''.
 std::string shellQuote(std::string_view value) {
@@ -918,12 +984,8 @@ bool Installer::addToPath(const InstalledApp& app) {
   if (!file) {
     return false;
   }
-#if AIM_USE_APPIMAGE_RUN
-  file << "#!/bin/sh\n# " << kPathLinkMarker << "\nexec appimage-run " << shellQuote(app.appimagePath.string())
-       << " \"$@\"\n";
-#else
-  file << "#!/bin/sh\n# " << kPathLinkMarker << "\nexec " << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
-#endif
+  file << "#!/bin/sh\n# " << kPathLinkMarker << "\nexec "
+       << shellQuote(launcherPath(app.appimagePath.stem().string()).string()) << " \"$@\"\n";
   file.close();
   if (!file) {
     return false;
@@ -943,13 +1005,14 @@ bool Installer::isOnPath(const InstalledApp& app) const {
   if (!file) {
     return false;
   }
+  const std::string launcher = launcherPath(app.appimagePath.stem().string()).string();
   bool marker = false;
   bool path = false;
   for (std::string line; std::getline(file, line);) {
     if (line.find(kPathLinkMarker) != std::string::npos) {
       marker = true;
     }
-    if (line.find(app.appimagePath.string()) != std::string::npos) {
+    if (line.find(launcher) != std::string::npos || line.find(app.appimagePath.string()) != std::string::npos) {
       path = true;
     }
   }
@@ -984,6 +1047,8 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   removeFileQuietly(m_iconsDir / (slug + ".png"));
   removeFileQuietly(m_iconsDir / (slug + ".svg"));
   removeFileQuietly(m_iconsDir / (slug + ".none"));
+  // The portable <image>.config/.home dirs stay: they hold the app's data.
+  removeFileQuietly(launcherPath(slug));
   removeFromPath(app);
   runProcess({"update-desktop-database", m_applicationsDir.string()});
   result.ok = true;
@@ -992,14 +1057,14 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
 }
 
 bool Installer::launch(const InstalledApp& app) const {
-#if AIM_USE_APPIMAGE_RUN
-  std::vector<std::string> args = {"appimage-run", app.appimagePath.string()};
-  const auto spawn_flags = static_cast<GSpawnFlags>(G_SPAWN_SEARCH_PATH);
-#else
-  std::vector<std::string> args = {app.appimagePath.string()};
-  // The image path is absolute; no PATH search needed (or wanted).
+  const auto launcher = launcherPath(app.appimagePath.stem().string());
+  std::error_code fs_error;
+  if (!std::filesystem::is_regular_file(launcher, fs_error) && !writeLauncher(app)) {
+    return false;
+  }
+  std::vector<std::string> args = {launcher.string()};
+  // The launcher is an absolute path; no PATH search needed.
   const auto spawn_flags = static_cast<GSpawnFlags>(G_SPAWN_DEFAULT);
-#endif
   std::vector<gchar*> argv;
   argv.reserve(args.size() + 1);
   for (auto& arg : args) {
@@ -1014,6 +1079,112 @@ bool Installer::launch(const InstalledApp& app) const {
     return false;
   }
   return spawned != FALSE;
+}
+
+std::filesystem::path Installer::launcherPath(const std::string& slug) const {
+  return m_launcherDir / slug;
+}
+
+bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& state) const {
+  std::error_code error;
+  std::filesystem::create_directories(m_launcherDir, error);
+  const auto path = launcherPath(app.appimagePath.stem().string());
+  const std::string temp = path.string() + ".tmp";
+  {
+    std::ofstream file(temp, std::ios::trunc);
+    if (!file) {
+      return false;
+    }
+    file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
+    if (state.config) {
+      const auto dir = portablePath(app.appimagePath, ".config");
+      file << "export XDG_CONFIG_HOME=" << shellQuote(dir.string()) << "\n";
+      file << "mkdir -p \"$XDG_CONFIG_HOME\"\n";
+    }
+    if (state.home) {
+      const auto home = portablePath(app.appimagePath, ".home");
+      const auto data = portablePath(app.appimagePath, ".share");
+      const auto cache = portablePath(app.appimagePath, ".cache");
+      file << "export HOME=" << shellQuote(home.string()) << "\n";
+      file << "export XDG_DATA_HOME=" << shellQuote(data.string()) << "\n";
+      file << "export XDG_CACHE_HOME=" << shellQuote(cache.string()) << "\n";
+      file << "mkdir -p \"$HOME\" \"$XDG_DATA_HOME\" \"$XDG_CACHE_HOME\"\n";
+    }
+#if AIM_USE_APPIMAGE_RUN
+    file << "exec appimage-run " << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
+#else
+    file << "exec " << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
+#endif
+    file.close();
+    if (!file) {
+      std::filesystem::remove(temp, error);
+      return false;
+    }
+  }
+  std::filesystem::permissions(
+      temp,
+      std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
+          std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
+          std::filesystem::perms::others_exec,
+      std::filesystem::perm_options::replace, error
+  );
+  std::filesystem::rename(temp, path, error);
+  if (error) {
+    std::filesystem::remove(temp, error);
+    return false;
+  }
+  return true;
+}
+
+bool Installer::writeLauncher(const InstalledApp& app) const {
+  return writeLauncher(app, isolationFor(app));
+}
+
+IsolationState Installer::isolationFor(const InstalledApp& app) const {
+  return resolveIsolation(app.appimagePath.stem().string(), loadIsolationDefaults());
+}
+
+void Installer::applyIsolation(const InstalledApp& app) const {
+  const auto state = isolationFor(app);
+  setPortablePath(portablePath(app.appimagePath, ".config"), state.config);
+  setPortablePath(portablePath(app.appimagePath, ".home"), state.home);
+  setPortablePath(portablePath(app.appimagePath, ".share"), state.home);
+  setPortablePath(portablePath(app.appimagePath, ".cache"), state.home);
+}
+
+void Installer::setIsolation(const InstalledApp& app, const IsolationState& state) {
+  saveIsolationOverride(app.appimagePath.stem().string(), state, loadIsolationDefaults());
+  applyIsolation(app);
+  writeLauncher(app, state);
+}
+
+void Installer::syncIsolation() const {
+  const auto defaults = loadIsolationDefaults();
+  std::error_code error;
+  if (!std::filesystem::is_directory(m_appsDir, error)) {
+    return;
+  }
+  for (const auto& entry : std::filesystem::directory_iterator(m_appsDir, error)) {
+    if (error) {
+      break;
+    }
+    std::error_code file_error;
+    if (!entry.is_regular_file(file_error)) {
+      continue;
+    }
+    if (g_ascii_strcasecmp(entry.path().extension().string().c_str(), ".AppImage") != 0) {
+      continue;
+    }
+    const auto state = resolveIsolation(entry.path().stem().string(), defaults);
+    setPortablePath(portablePath(entry.path(), ".config"), state.config);
+    setPortablePath(portablePath(entry.path(), ".home"), state.home);
+    setPortablePath(portablePath(entry.path(), ".share"), state.home);
+    setPortablePath(portablePath(entry.path(), ".cache"), state.home);
+    InstalledApp app;
+    app.appimagePath = entry.path();
+    app.slug = entry.path().stem().string();
+    writeLauncher(app, state);
+  }
 }
 
 bool Installer::openAppsDir() const {
