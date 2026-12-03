@@ -172,8 +172,6 @@ void Application::buildDetailsUi(){
   auto page = ui::column(
       {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
        .fillWidth = true},
-      std::move(header),
-      ui::separator({}),
       ui::row(
           {.align = FlexAlign::Center, .gap = Style::spaceMd, .fillWidth = true},
           appIcon(app, 48.0F),
@@ -586,9 +584,15 @@ void Application::buildDetailsUi(){
   );
   scroll->content()->setAlign(FlexAlign::Stretch);
   scroll->content()->addChild(std::move(page));
+  auto header_wrap = ui::column(
+      {.paddingV = Style::spaceSm, .paddingH = Style::spaceMd, .fillWidth = true},
+      std::move(header)
+  );
   m_root = ui::column(
       {.align = FlexAlign::Stretch, .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity),
        .fillWidth = true, .fillHeight = true, .clipChildren = true},
+      std::move(header_wrap),
+      ui::separator({}),
       std::move(scroll),
       ui::separator({}),
       ui::column({.padding = Style::spaceMd, .fillWidth = true}, std::move(page_footer))

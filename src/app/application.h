@@ -307,6 +307,7 @@ private:
   void updateTooltip(Renderer& renderer);
 
   void pollPalette();
+  void updateHoverFromPointer();
 
   bool insideDragArea(const InputArea* area) const;
 
@@ -327,6 +328,7 @@ private:
   std::string m_desktopCategories;
   std::string m_sandboxMaps;
   std::string m_sandboxLinks;
+  std::optional<std::string> m_hoveredButtonSlug;
   AppConfig m_config;
   Installer m_installer;
   std::optional<AppImageInfo> m_info;

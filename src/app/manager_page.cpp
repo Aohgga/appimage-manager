@@ -80,8 +80,14 @@ std::unique_ptr<InputArea> Application::hoverArea(
       if (isUpdating(slug)) {
         return;
       }
-      if (!selected) {
-        surface->clearFill();
+      // While the pointer is over one of the row's action buttons, that button owns
+      // the highlight; clearing here would flash the row back.
+      if (!m_hoveredButtonSlug.has_value() || *m_hoveredButtonSlug != slug) {
+        if (selected) {
+          surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+        } else {
+          surface->clearFill();
+        }
       }
       m_surface->requestRedraw();
     });
@@ -870,9 +876,27 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           }
       )
   ));
+  const auto hook_row_hover = [this, row_surface, selected, slug = app.slug](auto* button) {
+    button->setOnEnter([this, row_surface, selected, slug] {
+      m_hoveredButtonSlug = slug;
+      row_surface->setFill(
+          colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
+      );
+      m_surface->requestRedraw();
+    });
+    button->setOnLeave([this, row_surface, selected, slug] {
+      m_hoveredButtonSlug.reset();
+      if (selected) {
+        row_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+      } else {
+        row_surface->clearFill();
+      }
+      m_surface->requestRedraw();
+    });
+  };
   if (canUpdate(app)) {
     const bool has_update = m_updates.contains(app.slug);
-    row->addChild(ui::button(
+    auto update_button = ui::button(
         {
             .glyph = has_update ? "download" : "refresh",
             .glyphSize = Style::baseGlyphSize,
@@ -888,9 +912,11 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
               }
             },
         }
-    ));
+    );
+    hook_row_hover(update_button.get());
+    row->addChild(std::move(update_button));
   }
-  row->addChild(ui::button(
+  auto run_button = ui::button(
       {
           .glyph = "player-play",
           .glyphSize = Style::baseGlyphSize,
@@ -900,8 +926,10 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .width = Style::controlHeightSm,
           .onClick = [this, app] { launchApp(app); },
       }
-  ));
-  row->addChild(ui::button(
+  );
+  hook_row_hover(run_button.get());
+  row->addChild(std::move(run_button));
+  auto trash_button = ui::button(
       {
           .glyph = "trash",
           .glyphSize = Style::baseGlyphSize,
@@ -911,8 +939,10 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .width = Style::controlHeightSm,
           .onClick = [this, app] { requestUninstall(app); },
       }
-  ));
-  row->addChild(ui::button(
+  );
+  hook_row_hover(trash_button.get());
+  row->addChild(std::move(trash_button));
+  auto info_button = ui::button(
       {
           .glyph = "info-circle",
           .glyphSize = Style::baseGlyphSize,
@@ -922,7 +952,9 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           .width = Style::controlHeightSm,
           .onClick = [this, app] { openDetailsWindow(app); },
       }
-  ));
+  );
+  hook_row_hover(info_button.get());
+  row->addChild(std::move(info_button));
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(row), row_surface, row_height, selected, 0.0F, app.slug, &progress_bar);
   if (!selected && hovered && !isUpdating(app.slug)) {
@@ -1012,12 +1044,20 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   );
   for (auto* button : {run_button.get(), trash_button.get(), info_button.get()}) {
     // Keep the whole tile highlighted while the pointer is over an action button.
-    button->setOnEnter([this, card_surface] {
-      card_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+    button->setOnEnter([this, card_surface, selected, slug = app.slug] {
+      m_hoveredButtonSlug = slug;
+      card_surface->setFill(
+          colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
+      );
       m_surface->requestRedraw();
     });
-    button->setOnLeave([this, card_surface] {
-      card_surface->clearFill();
+    button->setOnLeave([this, card_surface, selected, slug = app.slug] {
+      m_hoveredButtonSlug.reset();
+      if (selected) {
+        card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+      } else {
+        card_surface->clearFill();
+      }
       m_surface->requestRedraw();
     });
   }

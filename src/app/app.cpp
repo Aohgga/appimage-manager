@@ -834,6 +834,29 @@ std::string Application::foldCase(std::string_view value){
     }
   }
 
+  void Application::updateHoverFromPointer(){
+    if (m_rowNodes.empty() || m_pointerX <= 0.0F || m_pointerY <= 0.0F) {
+      return;
+    }
+    for (const auto& row : m_rowNodes) {
+      const auto surface = m_rowSurfaces.find(row.first);
+      if (surface == m_rowSurfaces.end() || surface->second == nullptr) {
+        continue;
+      }
+      const bool inside =
+          row.second != nullptr && Node::hitTest(row.second, m_pointerX, m_pointerY) != nullptr;
+      if (inside) {
+        surface->second->setFill(colorSpecFromRole(
+            isSelected(row.first) ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh
+        ));
+      } else if (isSelected(row.first)) {
+        surface->second->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+      } else {
+        surface->second->clearFill();
+      }
+    }
+  }
+
   void Application::pollPalette(){
     // A separate settings window writes config.toml; pick the change up without a restart.
     {
@@ -919,6 +942,10 @@ std::string Application::foldCase(std::string_view value){
 
   void Application::keyboardEvent(const KeyboardEvent& event){
     m_keyboardModifiers = event.modifiers;
+    if (m_detailsSlug.has_value() && event.pressed && !event.preedit && event.sym == XKB_KEY_Escape) {
+      m_running = false;
+      return;
+    }
     if (m_contextMenu != nullptr && m_contextMenu->isOpen()) {
       m_contextMenu->onKeyboardEvent(event);
       m_surface->requestRedraw();
@@ -1022,6 +1049,7 @@ std::string Application::foldCase(std::string_view value){
     const auto x = static_cast<float>(event.sx);
     const auto y = static_cast<float>(event.sy);
     m_pointerX = x;
+    updateHoverFromPointer();
     m_pointerY = y;
     m_pointerInside = event.type != PointerEvent::Type::Leave;
     // The strip is the window's drag handle; a double press on empty strip space maximises.
