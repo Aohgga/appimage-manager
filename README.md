@@ -2,7 +2,7 @@
 
 一个基于 [noctalia-ui](https://github.com/noctalia-dev/noctalia) 的 AppImage 管理器：安装、替换、并存、运行、卸载、检查更新，全部在一个窗口里完成。窗口内容由 noctalia-ui 的控件在应用内渲染——自绘 UI，不依赖 GTK/Qt 原生控件，所以外观完全跟随 Noctalia 的配色，而不是系统主题。
 
-> 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题，执行由启动器直接调用 AppImage（直接运行，缺库用模块的 `extraPackages` 补）。
+> 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题；执行由启动器完成，默认在 bwrap 沙箱里跑（包自带 FHS 库环境），沙箱缺库加到 flake 的 `fhsRootfs` 列表，非沙箱运行才用模块的 `extraPackages` 补。
 
 > **制作方式**：本项目由 **DeepSeek Harness** 制作，是 **vibe coding** 的产物——代码主要由 AI agent 在人类给出需求、验收结果的前提下生成，不是逐行手写。功能与交互的真实性以测试和运行结果为准，见下面的「构建与开发」。
 
@@ -28,10 +28,10 @@
 - **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`（`zsync_delta` 开启时优先增量，见上），支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
 - **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
 - **增量更新（可选，默认关闭）**：开启后更新优先用 `zsync-rs` 以本地镜像为 seed，只下载变化的 Range；工具缺失、服务器不支持或校验失败自动回退整包下载，仍做 SHA-1 校验。
-- **bwrap 沙箱**（默认关闭）：开启后应用在 bubblewrap 中运行——宿主根只读、私有 `/tmp` 与 `/etc`（宿主配置只读挂入）、可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 上缺库通过模块的 `extraPackages` 补进系统 profile（配合宿主 `ld.so.cache`）。
+- **bwrap 沙箱**（默认开启）：应用在 bubblewrap 中运行——`/nix`、`/run`、`/home`（`$HOME` 本身可写）、`/root` 只读挂入，私有 `/tmp` 与 `/etc`（宿主配置只读挂入），可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 包自带 FHS rootfs（`/usr/lib` 等，构建时 `-Dfhs_rootfs=` 传入），沙箱缺库加进 `flake.nix` 的 `fhsRootfs` 列表；只有非沙箱运行才靠模块的 `extraPackages` 补系统 profile。
 - **自定义启动**：详情窗口可给单个应用加启动参数和环境变量，写进它的启动器。
 - **桌面条目编辑**：详情窗口可改名称/描述/分类，覆盖值存 `~/.config/appimage-manager/desktop/<slug>.toml`，重建条目时生效。
-- **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `cache`）；全局默认 + 每应用右键覆盖。
+- **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `state` / `cache`）；全局默认 + 每应用右键覆盖。
 - **主题**：读取 Noctalia 渲染出的 `colors.toml`（`[colors]` / `[dark]` / `[light]`），没有模板时回退内置深浅配色。
 - **CLI**：`install` / `uninstall` / `list` / `update-check` / `update` / `--is-installed`，可脚本化。
 
@@ -79,23 +79,23 @@ sudo dnf install meson ninja-build pkgconf gcc-c++ wayland-devel wayland-protoco
   librsvg2-devel libwebp-devel libjxl-devel libcurl-devel
 ```
 
-运行时依赖（所有发行版）：`squashfs-tools`、`desktop-file-utils`、FUSE 2（`fuse2` / `libfuse2`，只有直接运行 AppImage 时需要；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`）。
+运行时依赖（所有发行版）：`squashfs-tools`、`desktop-file-utils`、`bubblewrap`（沙箱，默认开启；NixOS 模块已经装）、FUSE 2（`fuse2` / `libfuse2`，只有直接运行 AppImage 时需要；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`）。
 
 ## 安装
 
 ### Flake
 
 ```bash
-nix run github:Aohgga/appimage-manager/v0.2.0
+nix run github:Aohgga/appimage-manager/v0.3.2
 # 或装进 profile
-nix profile install github:Aohgga/appimage-manager/v0.2.0
+nix profile install github:Aohgga/appimage-manager/v0.3.2
 ```
 
 ### NixOS：flake 输入
 
 ```nix
 {
-  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.2.0"
+  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.3.2"
   inputs.appimage-manager.url = "github:Aohgga/appimage-manager";
 }
 ```
@@ -109,7 +109,7 @@ nix profile install github:Aohgga/appimage-manager/v0.2.0
 
   programs.appimage-manager = {
     enable = true;
-    # AppImage 缺库时在这里补：装进系统 profile，动态链接器能找到
+    # 非沙箱运行（sandbox = false）缺库时在这里补：装进系统 profile，动态链接器能找到
     extraPackages = with pkgs; [ libepoxy libpulseaudio ];
   };
 }
@@ -177,25 +177,24 @@ scripts/build-native.sh
 ```bash
 git clone --depth 1 https://github.com/noctalia-dev/noctalia /tmp/noctalia
 cp -r /tmp/noctalia/lib .
-meson setup build --buildtype=release -Dappimage_runner=direct
+meson setup build --buildtype=release
 ninja -C build
 sudo ninja -C build install   # 前缀默认 /usr/local
 ```
 
 构建出的 `build/bin/appimage-manager` 可以直接运行；安装后会写入 desktop 条目和图标。
 
-### AppImage 运行器：NixOS 与其他发行版
+### 运行方式：沙箱与直接执行
 
-运行方式在**构建时**决定（meson 选项 `-Dappimage_runner=`），不是应用设置：
+运行方式在**运行时**决定，不是构建选项：全局 `sandbox` 配置（默认开）+ 每个应用 `sandbox/<slug>.toml` 覆盖。
 
-| 构建方式 | 运行器 | desktop 条目 | PATH 链接 |
-|---|---|---|---|
-| 默认（所有发行版） | 直接运行 | `Exec="<launcher>" %U` | `exec '<image>' "$@"` |
-| 源码构建（默认） | 直接执行镜像 | `Exec="…" %U` | `exec '…' "$@"` |
+| 方式 | 命令 | 说明 |
+|---|---|---|
+| 沙箱（默认） | `bwrap … --bind $HOME $HOME <image>` | 宿主只读挂入、隐藏配置目录、强制 `APPIMAGE_EXTRACT_AND_RUN=1`；FHS rootfs 的 `/usr/lib` 通过 `--setenv LD_LIBRARY_PATH=/usr/lib:/usr/lib64` 暴露；需要 `bubblewrap`（NixOS 模块已经装） |
+| 直接执行 | `exec <image> "$@"` | 需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1` |
 
-- **NixOS**：直接运行，缺少的宿主库用模块 `extraPackages` 补进系统 profile；沙箱内会挂载宿主 `ld.so.cache`。
-- **其他发行版**直接执行：需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`。
-- 通过 Nix 在非 NixOS 上构建、但想直接执行时，可以用 flake 的 `direct` 变体：`nix profile install github:Aohgga/appimage-manager/v0.2.0#direct`，或覆盖包参数 `appimage-manager.override { appimageRunner = "direct"; }`。
+- **NixOS**：包自带 FHS rootfs（构建参数 `-Dfhs_rootfs=`，由 flake 生成 `/usr/lib` 等），沙箱里的库不依赖宿主 `ld.so.cache`；缺库加进 `flake.nix` 的 `fhsRootfs` 列表。非沙箱运行时缺库用模块 `extraPackages` 补进系统 profile。
+- **其他发行版**：源码构建默认没有 FHS rootfs（`-Dfhs_rootfs=""`），沙箱里直接用宿主 `/usr/lib` 与 `/etc/ld.so.cache`。
 
 ### NixOS 模块默认行为
 
@@ -257,11 +256,13 @@ appimage-manager --help
 | `sort_order` | `0` | 0 名称，1 大小，2 安装时间 |
 | `language` | `""` | 空 = 自动，`zh` / `en` |
 | `notifications` | `true` | 批量检查/更新完成时发送桌面通知 |
-| `sandbox` | `false` | 全局默认在 bwrap 沙箱中运行 |
+| `sandbox` | `true` | 全局默认在 bwrap 沙箱中运行 |
 | `share_fonts` | `true` | 隔离应用读取真实 `~/.local/share/fonts` 和 fontconfig |
 | `zsync_delta` | `false` | 更新时优先增量下载（需要 zsync-rs） |
 | `sandbox_network` | `true` | 沙箱内允许网络 |
 | `isolate_config` | `false` | 新建应用默认使用独立配置目录 |
+| `isolate_home` | `false` | 新建应用默认隔离 HOME / XDG_DATA_HOME / XDG_CACHE_HOME |
+| `auto_check_updates` | `false` | 启动时自动检查更新 |
 
 ## 主题（Noctalia）
 
@@ -291,13 +292,11 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 ├── config/   → XDG_CONFIG_HOME
 ├── cache/    → XDG_CACHE_HOME
 ├── share/    → XDG_DATA_HOME（即 .local/share）
-├── state/    → XDG_STATE_HOME（即 .local/state）
-└── lib/      → 沙箱开启时映射 ~/.local/lib
+└── state/    → XDG_STATE_HOME（即 .local/state）
 ```
 
 - **开关**：设置 → 行为是全局默认；详情窗口和右键菜单可按应用覆盖（`~/.config/appimage-manager/isolation/<slug>.toml`）。改动后启动器立即重写。
 - **字体**：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig` 链接进隐藏目录，隔离应用也能用你的字体。
-- **`.local/lib`**：不是 XDG 目录，非沙箱无法用环境变量重定向；开启沙箱时映射到 `<隐藏>/lib`（ely-office 这类硬编码 `~/.local/lib` 的应用就不污染主目录）。
 - **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。
 - **自定义映射**（仅沙箱，`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`）：把外部目录 bind 进沙箱，多条用 `;` 分隔，目标需在 `$HOME` 或 `/tmp` 下。
 - **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略。
@@ -334,8 +333,7 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 | 启动器 | `$XDG_DATA_HOME/appimage-manager/launchers/<slug>` |
 | 启动配置 | `~/.config/appimage-manager/launch/<slug>.toml`（参数与环境变量） |
 | 桌面条目覆盖 | `~/.config/appimage-manager/desktop/<slug>.toml`（名称/描述/分类） |
-| 沙箱覆盖 | `~/.config/appimage-manager/sandbox/<slug>.toml`（enabled/network） |
-| 隔离目录 | `~/Applications/.<AppImage 文件名>/`（`config` / `home` / `share` / `cache`） |
+| 隔离目录 | `~/Applications/.<AppImage 文件名>/`（`config` / `home` / `share` / `state` / `cache`） |
 | 上一版镜像 | `<AppImage>.old`（更新时保留，回滚时交换） |
 | 调试日志 | `$XDG_STATE_HOME/appimage-manager/debug.log` |
 

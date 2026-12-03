@@ -460,9 +460,6 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
     std::filesystem::create_directories(root / "cache", error);
     std::filesystem::create_directories(root / "share", error);
     std::filesystem::create_directories(root / "state", error);
-    // Not an XDG dir, but some AppImages hardcode ~/.local/lib; the sandbox maps it
-    // into the app's hidden dir as lib/.
-    std::filesystem::create_directories(root / "lib", error);
   }
   if (state.home) {
     std::filesystem::create_directories(root / "home", error);
@@ -1429,6 +1426,11 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
                                       "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
           sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
         }
+        // The bundled rootfs is a plain tree without an ld.so.cache, and a Nix glibc only
+        // searches its own store path, so nothing would look under /usr/lib. Put the FHS
+        // lib dirs on the search path explicitly; images that bundle their own libs still
+        // win because AppRun prepends its own directories.
+        sandbox_prefix += " --setenv LD_LIBRARY_PATH \"/usr/lib:/usr/lib64\"";
         sandbox_prefix += net_arg + " ";
       } else {
         // Other distros have a normal FHS; a plain host-read-only sandbox is enough.
@@ -1444,11 +1446,7 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     }
     image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
     if (sandbox.enabled) {
-      // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
-      // app its own copy so the real ~/.local/lib stays untouched.
       const std::string real_home = g_get_home_dir();
-      sandbox_prefix += " --bind " + shellQuote((root / "lib").string()) + " " +
-          shellQuote((std::filesystem::path(real_home) / ".local" / "lib").string());
       // User-defined binds: "source:target[:ro]".
       for (const auto& bind : parseSandboxMaps(sandbox.maps, real_home)) {
         // The target must sit on a writable mount (HOME or /tmp); the read-only root

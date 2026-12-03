@@ -4,10 +4,10 @@
 
 ## 隔离配置（XDG 四目录，不隔离 HOME）
 
-- 隐藏目录：`~/Applications/.<AppImage 文件名>/{config,cache,share,state,lib}`。
+- 隐藏目录：`~/Applications/.<AppImage 文件名>/{config,cache,share,state}`。
 - launcher 只导出 `XDG_CONFIG_HOME / XDG_CACHE_HOME / XDG_DATA_HOME / XDG_STATE_HOME`，**HOME 保持真实**。
-- `.local/lib` 不是 XDG 目录，环境变量无法重定向；非沙箱只能写真实 `~/.local/lib`。
-  沙箱开启时 `--bind <隐藏>/lib ~/.local/lib` 解决（ely-office 这类硬编码应用）。
+- `~/.local/lib` 不做默认映射：沙箱里它保持宿主真实路径，需要时用
+  `sandbox/<slug>.toml` 的 `map` 自行 bind。
 - 字体：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig`
   以 symlink 放进隐藏目录。不要再链旧的 `~/.fonts`（用户明确不要）。
 - 终端专用配置（`launch/<slug>.toml` 的 `terminal = true`）：

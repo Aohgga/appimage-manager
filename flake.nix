@@ -58,6 +58,8 @@
                 libxcursor
                 libxi
                 libxrandr
+                libxcb
+                libffi
               ]
             )}" | tr ':' ' '); do
               [ -d "$dir" ] || continue
