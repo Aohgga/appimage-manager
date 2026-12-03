@@ -58,7 +58,10 @@
         in
         pkgs.callPackage ./nix/package.nix {
           noctaliaSrc = noctalia;
-          fhsWrapper = "${fhsEnv}/bin/appimage-manager-fhs";
+          # buildFHSEnv's wrapper currently fails to exec binaries on this host
+          # (ENOEXEC even for /usr/bin/bash), so keep the direct runner as the
+          # default. Pass "${fhsEnv}/bin/appimage-manager-fhs" once that is fixed.
+          fhsWrapper = "";
         };
 
       # The module is a factory so both the package and the module come from this
