@@ -236,5 +236,8 @@
   "manager.badge-isolated": "isolated",
   "details.log": "Launch log",
   "settings.auto-check-updates": "Check updates at startup",
-  "settings.auto-check-updates.desc": "Run an update check when the manager opens"
+  "settings.auto-check-updates.desc": "Run an update check when the manager opens",
+  "details.sandbox-links": "Shared links",
+  "details.sandbox-links.desc": "real:path-inside-hidden; works without the sandbox; separated by ;",
+  "details.sandbox-links.placeholder": "/home/me/Documents:share/Documents"
 }

@@ -15,6 +15,8 @@ struct SandboxState {
   bool strict = false;
   // Extra bind mounts: "source:target[:ro]" entries. Empty target means same path.
   std::vector<std::string> maps;
+  // Symlinks created inside the hidden dir: "real:path/inside/hidden".
+  std::vector<std::string> links;
 };
 
 struct SandboxDefaults {
@@ -22,6 +24,8 @@ struct SandboxDefaults {
   bool network = true;
   bool strict = false;
   std::vector<std::string> maps;
+  // Symlinks created inside the hidden dir: "real:path/inside/hidden".
+  std::vector<std::string> links;
 };
 
 // One user-defined bind mount from a "source[:target][:ro|rw]" entry.

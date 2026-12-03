@@ -236,5 +236,8 @@
   "manager.badge-isolated": "隔离",
   "details.log": "启动日志",
   "settings.auto-check-updates": "启动时检查更新",
-  "settings.auto-check-updates.desc": "打开管理器时自动检查一次更新"
+  "settings.auto-check-updates.desc": "打开管理器时自动检查一次更新",
+  "details.sandbox-links": "共享链接",
+  "details.sandbox-links.desc": "真实目录:隐藏目录内路径，非沙箱也生效，多条用 ; 分隔",
+  "details.sandbox-links.placeholder": "/home/aohg/Documents:share/Documents"
 }

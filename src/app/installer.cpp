@@ -1336,6 +1336,37 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export AIM_REAL_SHELL=\"${SHELL:-/bin/sh}\"\n";
       file << "export SHELL=" << shellQuote(wrapper_path.string()) << "\n";
     }
+    if (effective.config && !sandbox.links.empty()) {
+      // "link = real:path/inside/hidden": expose real dirs inside the hidden XDG tree
+      // (works with or without the sandbox, like the font links).
+      const auto real_home = std::string(g_get_home_dir());
+      for (const auto& spec : sandbox.links) {
+        const auto colon = spec.find(':');
+        if (colon == std::string::npos) {
+          continue;
+        }
+        std::string source = spec.substr(0, colon);
+        std::string target = spec.substr(colon + 1);
+        const auto expand = [&real_home](std::string& value) {
+          if (value.rfind("$HOME", 0) == 0) {
+            value = real_home + value.substr(5);
+          } else if (!value.empty() && value.front() == '~') {
+            value = real_home + value.substr(1);
+          }
+        };
+        expand(source);
+        expand(target);
+        std::error_code link_error;
+        if (source.empty() || target.empty() || !std::filesystem::exists(source, link_error)) {
+          continue;
+        }
+        const auto link_path = target.front() == '/' ? std::filesystem::path(target) : root / target;
+        std::filesystem::create_directories(link_path.parent_path(), link_error);
+        std::error_code remove_error;
+        std::filesystem::remove(link_path, remove_error);
+        std::filesystem::create_symlink(source, link_path, link_error);
+      }
+    }
     if (effective.config && app_config.shareFonts) {
       // Fonts live in the real home; link them into the hidden XDG dirs so apps that
       // look under XDG_DATA_HOME/fonts or read fontconfig config still see them.

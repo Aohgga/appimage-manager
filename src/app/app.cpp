@@ -151,6 +151,13 @@ constexpr std::uint32_t kBtnLeft = 0x110;
         }
         m_sandboxMaps += map;
       }
+      m_sandboxLinks.clear();
+      for (const auto& link : sandbox_state.links) {
+        if (!m_sandboxLinks.empty()) {
+          m_sandboxLinks += "; ";
+        }
+        m_sandboxLinks += link;
+      }
     }
 
     if (m_path.has_value()) {
