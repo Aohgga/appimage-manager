@@ -66,7 +66,8 @@ void Application::buildDetailsUi(){
   const auto sandboxFor = [this](const InstalledApp& target) {
     return resolveSandbox(
         target.appimagePath.stem().string(),
-        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork}
+        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                        .strict = m_config.sandboxStrict}
     );
   };
   const SandboxState sandbox = sandboxFor(app);

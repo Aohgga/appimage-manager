@@ -216,5 +216,9 @@
   "details.sandbox-network": "沙箱内允许网络",
   "details.sandbox-network.desc": "关闭后该应用无法联网",
   "settings.zsync-delta": "增量更新（zsync）",
-  "settings.zsync-delta.desc": "服务器支持时只下载变化的块，失败自动回退整包"
+  "settings.zsync-delta.desc": "服务器支持时只下载变化的块，失败自动回退整包",
+  "settings.sandbox-strict": "严格沙箱",
+  "settings.sandbox-strict.desc": "隐藏家目录其他内容，只保留系统文件和该应用自己的目录",
+  "details.sandbox-strict": "严格沙箱",
+  "details.sandbox-strict.desc": "该应用看不到家目录的其他内容"
 }

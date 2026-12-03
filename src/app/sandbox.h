@@ -10,11 +10,14 @@ namespace aim {
 struct SandboxState {
   bool enabled = false;
   bool network = true;
+  // Strict mode hides the rest of the real home from the jail.
+  bool strict = false;
 };
 
 struct SandboxDefaults {
   bool enabled = false;
   bool network = true;
+  bool strict = false;
 };
 
 std::filesystem::path sandboxOverridePath(const std::string& slug);

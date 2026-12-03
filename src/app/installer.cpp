@@ -1297,7 +1297,8 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     const auto app_config = loadConfig();
     const SandboxState sandbox = resolveSandbox(
         app.appimagePath.stem().string(),
-        SandboxDefaults{.enabled = app_config.sandbox, .network = app_config.sandboxNetwork}
+        SandboxDefaults{.enabled = app_config.sandbox, .network = app_config.sandboxNetwork,
+                        .strict = app_config.sandboxStrict}
     );
     IsolationState effective = state;
     if (sandbox.enabled) {
@@ -1352,22 +1353,12 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         // (the FHS overlay below replaces /usr).
         // /etc becomes a private tmpfs: the host config is mounted entry by entry,
         // read-only, so writes stay inside the sandbox and the host stays untouched.
-        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /usr /usr --tmpfs /etc" + common_mounts +
-            " --bind " + shellQuote(root.string()) + " " + shellQuote(root.string());
-        for (const auto& entry : std::filesystem::directory_iterator("/etc")) {
-          const std::string name = entry.path().filename().string();
-          if (name == "mtab" || name == "adjtime" || name == "lvm") {
-            continue;
-          }
-          const std::string target = "/etc/" + name;
-          if (isSymlinkEntry(entry)) {
-            const auto link = std::filesystem::read_symlink(entry.path());
-            if (link.is_absolute()) {
-              sandbox_prefix += " --symlink " + shellQuote(link.string()) + " " + shellQuote(target);
-            }
-          } else {
-            sandbox_prefix += " --ro-bind " + shellQuote(entry.path().string()) + " " + shellQuote(target);
-          }
+        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
+            shellQuote(root.string()) + " --ro-bind-try /usr /usr --tmpfs /etc" + common_mounts;
+        for (const char* host_etc : {"/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
+                                      "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
+                                      "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
+          sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
         }
         for (const auto& entry : std::filesystem::directory_iterator(*fhs)) {
           const std::string name = entry.path().filename().string();
@@ -1393,9 +1384,9 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
       } else {
         // No appimage-run on PATH: keep the FHS wrapper inside the sandbox.
-        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
-                         " --ro-bind-try /nix /nix" + common_mounts + " --bind " + shellQuote(root.string()) + " " +
-            shellQuote(root.string()) + net_arg + " ";
+        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
+            shellQuote(root.string()) + " --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
+            " --ro-bind-try /nix /nix" + common_mounts + net_arg + " ";
         image_command = "appimage-run " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
       }
     } else {
@@ -1404,12 +1395,29 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
 #else
     // Non-NixOS has a normal FHS; a plain sandbox is enough.
     if (sandbox.enabled) {
-      sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
-                       " --ro-bind-try /nix /nix" +
-          common_mounts + " --bind " + shellQuote(root.string()) + " " + shellQuote(root.string()) + net_arg + " ";
+      sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
+          shellQuote(root.string()) + " --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
+          " --ro-bind-try /nix /nix" + common_mounts + net_arg + " ";
     }
     image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
 #endif
+    if (sandbox.enabled) {
+      // Strict mode hides the rest of the real home; the normal mode bridges the
+      // common user folders so browsers can still download to ~/Downloads etc.
+      const std::string real_home = g_get_home_dir();
+      const auto real = std::filesystem::path(real_home);
+      for (const char* name : {"Downloads", "Documents", "Pictures", "Videos", "Music", "Desktop"}) {
+        std::error_code entry_error;
+        const auto source = real / name;
+        if (!std::filesystem::is_directory(source, entry_error)) {
+          continue;
+        }
+        const bool writable = std::string(name) == "Downloads";
+        sandbox_prefix += (writable ? " --bind " : " --ro-bind-try ") + shellQuote(source.string()) + " " +
+            shellQuote((root / "home" / name).string());
+      }
+    }
+    sandbox_prefix += " ";
     file << "exec " << sandbox_prefix << image_command << "\n";
     file.close();
     if (!file) {

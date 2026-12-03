@@ -38,6 +38,7 @@ struct AppConfig {
   bool notifications = true;
   bool sandbox = false;
   bool zsyncDelta = false;
+  bool sandboxStrict = false;
   bool sandboxNetwork = true;
   bool isolateConfig = false;
   bool isolateHome = false;

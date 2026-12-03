@@ -216,5 +216,9 @@
   "details.sandbox-network": "Network in sandbox",
   "details.sandbox-network.desc": "Off means the sandbox has no network",
   "settings.zsync-delta": "Delta updates (zsync)",
-  "settings.zsync-delta.desc": "Fetch only changed blocks when the server supports it; falls back to a full download"
+  "settings.zsync-delta.desc": "Fetch only changed blocks when the server supports it; falls back to a full download",
+  "settings.sandbox-strict": "Strict sandbox",
+  "settings.sandbox-strict.desc": "Hide the rest of your home; only system files and the app folder are visible",
+  "details.sandbox-strict": "Strict sandbox",
+  "details.sandbox-strict.desc": "Hide the rest of your home for this app"
 }
