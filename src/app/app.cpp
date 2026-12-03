@@ -86,7 +86,8 @@ constexpr std::uint32_t kBtnLeft = 0x110;
 } // namespace
 
   Application::Application(std::optional<std::string> path, bool settingsOnly, std::optional<std::string> detailsSlug)
-    : m_path(std::move(path)), m_detailsSlug(std::move(detailsSlug)), m_settingsOnly(settingsOnly) {}
+    : m_path(std::move(path)), m_detailsSlug(std::move(detailsSlug)), m_settingsOnly(settingsOnly),
+      m_listAdapter(*this) {}
 
   int Application::run(){
     const std::filesystem::path assets = AIM_ASSETSDIR;

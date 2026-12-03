@@ -3,6 +3,7 @@
 #include "app/notify.h"
 
 #include <algorithm>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -40,7 +41,7 @@ std::vector<TooltipRow> Application::appTooltipRows(const InstalledApp& app){
 
 std::unique_ptr<InputArea> Application::hoverArea(
     std::unique_ptr<Node> content, Flex* surface, float height, bool selected, float width,
-    const std::string& slug, ProgressBar** progress_out
+    const std::string& slug, ProgressBar** progress_out, bool interactive_hover
 ){
   if (selected) {
     surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
@@ -64,24 +65,26 @@ std::unique_ptr<InputArea> Application::hoverArea(
     area->setMeasureChild(content.get());
   }
   area->addChild(std::move(content));
-  area->setOnEnter([this, surface, selected, slug](const InputArea::PointerData&) {
-    if (isUpdating(slug)) {
-      return;
-    }
-    if (!selected) {
-      surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
-    }
-    m_surface->requestRedraw();
-  });
-  area->setOnLeave([this, surface, selected, slug] {
-    if (isUpdating(slug)) {
-      return;
-    }
-    if (!selected) {
-      surface->clearFill();
-    }
-    m_surface->requestRedraw();
-  });
+  if (interactive_hover) {
+    area->setOnEnter([this, surface, selected, slug](const InputArea::PointerData&) {
+      if (isUpdating(slug)) {
+        return;
+      }
+      if (!selected) {
+        surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+      }
+      m_surface->requestRedraw();
+    });
+    area->setOnLeave([this, surface, selected, slug] {
+      if (isUpdating(slug)) {
+        return;
+      }
+      if (!selected) {
+        surface->clearFill();
+      }
+      m_surface->requestRedraw();
+    });
+  }
   return area;
 }
 
@@ -123,21 +126,32 @@ bool Application::matchesQuery(const InstalledApp& app, const std::string& query
 
 void Application::applyFilter(){
   m_visibleSlugs.clear();
+  m_visibleApps.clear();
   const std::string query = foldCase(trimText(m_searchText));
-  for (const auto& [slug, node] : m_rowNodes) {
-    bool match = query.empty();
-    if (!match) {
-      for (const auto& app : m_apps) {
-        if (app.slug == slug) {
-          match = matchesQuery(app, query);
-          break;
-        }
+  if (m_listView != nullptr) {
+    for (const auto& app : m_apps) {
+      if (query.empty() || matchesQuery(app, query)) {
+        m_visibleSlugs.push_back(app.slug);
+        m_visibleApps.push_back(app);
       }
     }
-    node->setVisible(match);
-    node->setParticipatesInLayout(match);
-    if (match) {
-      m_visibleSlugs.push_back(slug);
+    m_listView->notifyDataChanged();
+  } else {
+    for (const auto& [slug, node] : m_rowNodes) {
+      bool match = query.empty();
+      if (!match) {
+        for (const auto& app : m_apps) {
+          if (app.slug == slug) {
+            match = matchesQuery(app, query);
+            break;
+          }
+        }
+      }
+      node->setVisible(match);
+      node->setParticipatesInLayout(match);
+      if (match) {
+        m_visibleSlugs.push_back(slug);
+      }
     }
   }
   if (m_emptyHint != nullptr) {
@@ -448,8 +462,15 @@ void Application::pollUpdateJob(){
       if (percent / 10 != previous_percent / 10) {
         AIM_LOG("update: progress %d%%", percent);
       }
-      if (const auto found = m_progressBars.find(job.slug);
-          found != m_progressBars.end() && found->second != nullptr) {
+      if (m_listView != nullptr) {
+        for (std::size_t index = 0; index < m_visibleApps.size(); ++index) {
+          if (m_visibleApps[index].slug == job.slug) {
+            m_listView->notifyItemChanged(index);
+            break;
+          }
+        }
+      } else if (const auto found = m_progressBars.find(job.slug);
+                 found != m_progressBars.end() && found->second != nullptr) {
         found->second->setProgress(current);
       }
       m_surface->requestRedraw();
@@ -796,7 +817,7 @@ std::unique_ptr<Node> Application::appIcon(const InstalledApp& app, float size){
   return icon;
 }
 
-std::unique_ptr<Node> Application::appRow(const InstalledApp& app){
+std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered){
   const std::string detail =
       app.version.empty() ? formatSize(app.size) : app.version + " · " + formatSize(app.size);
   const float row_height = std::max(48.0F, m_config.listIconSize + 16.0F);
@@ -878,9 +899,14 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app){
       }
   ));
   ProgressBar* progress_bar = nullptr;
-  auto area = hoverArea(std::move(row), row_surface, row_height, selected, 0.0F, app.slug, &progress_bar);
-  m_progressBars[app.slug] = progress_bar;
-  m_rowSurfaces[app.slug] = row_surface;
+  auto area = hoverArea(std::move(row), row_surface, row_height, selected, 0.0F, app.slug, &progress_bar, false);
+  if (!selected && hovered && !isUpdating(app.slug)) {
+    row_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+  }
+  if (m_updateJob != nullptr && m_updateJob->download && m_updateJob->slug == app.slug) {
+    progress_bar->setProgress(m_updateJob->progress.load(std::memory_order_relaxed));
+    progress_bar->setVisible(true);
+  }
   area->setTooltip(appTooltipRows(app));
   area->setOnClick([this, app](const InputArea::PointerData& data) {
     if (data.button == kBtnRight) {
@@ -942,12 +968,20 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
 }
 
 std::unique_ptr<Node> Application::buildListContent(){
-  auto list = ui::column({.align = FlexAlign::Stretch, .gap = 2.0F, .fillWidth = true});
-  for (const auto& app : m_apps) {
-    auto row = appRow(app);
-    m_rowNodes.push_back({app.slug, row.get()});
-    list->addChild(std::move(row));
-  }
+  auto list = ui::virtualListView(
+      {
+          .out = &m_listView,
+          .state = &m_listScrollState,
+          .contentScale = 1.0F,
+          .itemGap = 2.0F,
+          .overscanItems = 4,
+          .adapter = &m_listAdapter,
+          .flexGrow = 1.0F,
+      }
+  );
+  // The list owns its scroll view; keep the same insets the old wrapper had.
+  list->scrollView().setViewportPaddingH(Style::spaceSm);
+  list->scrollView().setViewportPaddingV(Style::spaceSm);
   return list;
 }
 
@@ -987,6 +1021,7 @@ std::unique_ptr<Node> Application::buildGridContent(){
 }
 
 void Application::buildManagerUi(){
+  m_listView = nullptr;
   m_apps = m_installer.listInstalled();
   sortApps();
 
@@ -1041,7 +1076,12 @@ void Application::buildManagerUi(){
 
   // The filter hides rows in place; rebuilding the page on every keystroke would steal
   // focus from the search field.
-  auto host = ui::column({.align = FlexAlign::Stretch, .fillWidth = true, .fillHeight = true});
+  auto host = ui::column(
+      {.align = FlexAlign::Stretch,
+       .fillWidth = true,
+       .fillHeight = true,
+       .flexGrow = m_config.layout == 0 ? std::optional<float>(1.0F) : std::nullopt}
+  );
   auto hint_box = ui::column(
       {.align = FlexAlign::Stretch,
        .paddingV = Style::spaceLg,
@@ -1064,19 +1104,26 @@ void Application::buildManagerUi(){
   host->addChild(std::move(content));
   m_listHost = host.get();
 
-  auto scroll = ui::scrollView(
-      {
-          .state = &m_listScrollState,
-          .orientation = ScrollOrientation::Vertical,
-          .viewportPaddingH = Style::spaceSm,
-          .viewportPaddingV = Style::spaceSm,
-          .fillWidth = true,
-          .fillHeight = true,
-          .flexGrow = 1.0F,
-      }
-  );
-  scroll->content()->setAlign(FlexAlign::Stretch);
-  scroll->content()->addChild(std::move(host));
+  std::unique_ptr<Node> list_area;
+  if (m_config.layout == 0) {
+    // The virtual list already contains its scroll view; wrap the grid only.
+    list_area = std::move(host);
+  } else {
+    auto scroll = ui::scrollView(
+        {
+            .state = &m_listScrollState,
+            .orientation = ScrollOrientation::Vertical,
+            .viewportPaddingH = Style::spaceSm,
+            .viewportPaddingV = Style::spaceSm,
+            .fillWidth = true,
+            .fillHeight = true,
+            .flexGrow = 1.0F,
+        }
+    );
+    scroll->content()->setAlign(FlexAlign::Stretch);
+    scroll->content()->addChild(std::move(host));
+    list_area = std::move(scroll);
+  }
 
   std::string count_text;
   bool notice_active = false;
@@ -1248,7 +1295,7 @@ void Application::buildManagerUi(){
     );
     body->addChild(ui::column({.padding = Style::spaceSm, .fillWidth = true}, std::move(confirm)));
   }
-  body->addChild(std::move(scroll));
+  body->addChild(std::move(list_area));
 
   auto root = ui::column(
       {
@@ -1270,6 +1317,12 @@ void Application::buildManagerUi(){
   m_root = std::move(root);
   // Reapply the current query to the rows that were just built.
   applyFilter();
+  if (m_listView != nullptr && !m_selectedSlug.empty()) {
+    const auto found = std::find(m_visibleSlugs.begin(), m_visibleSlugs.end(), m_selectedSlug);
+    if (found != m_visibleSlugs.end()) {
+      m_listView->scrollToIndex(static_cast<std::size_t>(std::distance(m_visibleSlugs.begin(), found)));
+    }
+  }
   if (m_animateLayout) {
     m_animateLayout = false;
     m_layoutAnimationTarget = m_listHost;
@@ -1416,6 +1469,33 @@ std::unique_ptr<Flex> Application::roundedBody(){
   // Square corners on this layer, so it reads as a color step and not as an inner frame.
   m_body = body.get();
   return body;
+}
+
+std::size_t Application::ListAdapter::itemCount() const { return m_owner.m_visibleApps.size(); }
+
+std::uint64_t Application::ListAdapter::itemKey(std::size_t index) const {
+  if (index >= m_owner.m_visibleApps.size()) {
+    return static_cast<std::uint64_t>(index);
+  }
+  return std::hash<std::string>{}(m_owner.m_visibleApps[index].slug);
+}
+
+float Application::ListAdapter::measureItem(Renderer&, std::size_t, float) {
+  return std::max(48.0F, m_owner.m_config.listIconSize + 16.0F);
+}
+
+std::unique_ptr<Node> Application::ListAdapter::createItem() {
+  return ui::column({.align = FlexAlign::Stretch, .fillWidth = true});
+}
+
+void Application::ListAdapter::bindItem(Renderer&, Node& item, std::size_t index, float, bool hovered) {
+  while (!item.children().empty()) {
+    item.removeChild(item.children().front().get());
+  }
+  if (index >= m_owner.m_visibleApps.size()) {
+    return;
+  }
+  item.addChild(m_owner.appRow(m_owner.m_visibleApps[index], hovered));
 }
 
 } // namespace aim

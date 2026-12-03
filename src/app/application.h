@@ -39,6 +39,7 @@
 #include "ui/controls/slider.h"
 #include "ui/controls/spacer.h"
 #include "ui/controls/toggle.h"
+#include "ui/controls/virtual_list_view.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "wayland/text_input_service.h"
@@ -184,7 +185,7 @@ private:
 
   std::unique_ptr<InputArea> hoverArea(
       std::unique_ptr<Node> content, Flex* surface, float height, bool selected, float width,
-      const std::string& slug, ProgressBar** progress_out
+      const std::string& slug, ProgressBar** progress_out, bool interactive_hover = true
   );
 
   static std::string foldCase(std::string_view value);
@@ -247,7 +248,7 @@ private:
 
   static std::vector<TooltipRow> appTooltipRows(const InstalledApp& app);
 
-  std::unique_ptr<Node> appRow(const InstalledApp& app);
+  std::unique_ptr<Node> appRow(const InstalledApp& app, bool hovered = false);
 
   std::unique_ptr<Node> appTile(const InstalledApp& app, float width, float height);
 
@@ -401,8 +402,25 @@ private:
   std::map<std::string, Flex*> m_rowSurfaces;
   Flex* m_listHost = nullptr;
   Node* m_emptyHint = nullptr;
+  // Virtual list adapter: materializes only the visible rows (playbook §21).
+  class ListAdapter final : public VirtualListAdapter {
+  public:
+    explicit ListAdapter(Application& owner) : m_owner(owner) {}
+    std::size_t itemCount() const override;
+    std::uint64_t itemKey(std::size_t index) const override;
+    float measureItem(Renderer& renderer, std::size_t index, float width) override;
+    std::unique_ptr<Node> createItem() override;
+    void bindItem(Renderer& renderer, Node& item, std::size_t index, float width, bool hovered) override;
+
+  private:
+    Application& m_owner;
+  };
+
+  ListAdapter m_listAdapter;
   std::vector<std::pair<std::string, Node*>> m_rowNodes;
   std::vector<std::string> m_visibleSlugs;
+  std::vector<InstalledApp> m_visibleApps;
+  VirtualListView* m_listView = nullptr;
   // The grid is built for this many columns; a resize that changes it rebuilds the list.
   int m_gridColumns = 0;
   ScrollViewState m_listScrollState{};

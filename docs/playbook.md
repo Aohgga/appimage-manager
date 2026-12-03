@@ -204,7 +204,7 @@
 - 验证：两个不同 AppRun 的探针镜像，安装 v2 后放入 v1 为 `.old`，rollback 输出 A、
   再 rollback 输出 B；无 `.old` 时报「没有可回滚的旧版本」。
 
-## 21. 列表虚拟化方案（待实现，2026-12）
+## 21. 列表虚拟化（已实现，2026-12）
 
 目标：应用多时只构建可见行；网格布局保持现状。
 
@@ -228,3 +228,15 @@
   6. 空列表提示和外层 scroll viewport padding 8 放在 VirtualListView 之外，保持视觉一致。
 - 回归清单：滚动、hover、双击运行、右键菜单、行内按钮、更新进度、搜索过滤、多选高亮、
   键盘上下、拖放安装、空状态、设置页返回。
+
+实现记录：
+- `Application::ListAdapter`（application.h 内嵌，manager_page.cpp 实现）；`m_visibleApps` 供
+  adapter 读取，`itemKey` 用 slug 哈希；`measureItem` 返回 `max(48, listIconSize + 16)`。
+- `appRow(app, hovered)`：hover 背景由 `hovered` 参数设置，不再注册 `m_progressBars`/
+  `m_rowSurfaces`；进度条在绑定时从 `m_updateJob` 读取。
+- `buildListContent()` 创建 VirtualListView（绑定 `m_listScrollState`，itemGap 2，overscan 4），
+  列表模式不再套外层 ScrollView（否则嵌套滚动），网格仍走原结构。
+- `applyFilter()` 列表分支只填 `m_visibleApps/m_visibleSlugs` + `notifyDataChanged()`；
+  `pollUpdateJob` 进度按 slug `notifyItemChanged()`；构建后按选中项 `scrollToIndex()`。
+- 验证：3 个假 AppImage 的列表/网格截图正常；构建 + 单元测试通过。滚动/hover/右键/拖放
+  无法在 umbriel 下自动化（不接受虚拟指针），按上面清单人工验证。
