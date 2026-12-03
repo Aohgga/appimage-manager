@@ -297,7 +297,7 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 
 - **开关**：设置 → 行为是全局默认；详情窗口和右键菜单可按应用覆盖（`~/.config/appimage-manager/isolation/<slug>.toml`）。改动后启动器立即重写。
 - **字体**：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig` 链接进隐藏目录，隔离应用也能用你的字体。
-- **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。
+- **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。启动器生成的 `shell-wrapper.sh` 只用 POSIX sh、XDG 路径按当前会话写死，不依赖发行版；应用自己在设置里指定的 shell（例如 ELYTerminal 的 `shell` 字段）如果写的是命令名，会命中 PATH 里同名的 shim 并同样走 wrapper（写绝对路径则绕过）。
 - **自定义映射**（仅沙箱，`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`）：把外部目录 bind 进沙箱，多条用 `;` 分隔，目标需在 `$HOME` 或 `/tmp` 下。
 - **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略。
 - **为什么需要启动器**：隔离/沙箱/终端模式都靠启动器导出环境变量。GUI 运行、desktop 条目、`~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`。

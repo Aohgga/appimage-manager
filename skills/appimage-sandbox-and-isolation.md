@@ -13,7 +13,10 @@
 - 终端专用配置（`launch/<slug>.toml` 的 `terminal = true`）：
   launcher 生成 `shell-wrapper.sh`（恢复真实 XDG 后 exec 用户 shell）并 `export SHELL=wrapper`。
   终端进程用隐藏配置，里面 shell/应用用真实配置。
-  注意：elyterminal 的 settings.json `shell` 字段填脚本路径**不生效**，必须走 `$SHELL`。
+  wrapper 只用 POSIX sh，真实 XDG 路径在生成时按宿主会话写死，不写发行版特有路径。
+  应用自己设置里指定的 shell（elyterminal settings.json 的 `shell`）如果是命令名，
+  会先命中 `<隐藏>/shells/` 的 shim→wrapper；绝对路径绕过。
+  放在 `shells/` 的 shim 名单：sh/bash/zsh/fish/dash/ksh/nu。
 - 自定义映射：`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`，仅沙箱时 bind；
   `~`/`$HOME` 前缀会展开；目标必须在 HOME 或 /tmp 等可写挂载内。
 - 沙箱开启时强制独立配置目录（忽略隔离开关）。
