@@ -334,6 +334,7 @@ scripts/build-native.sh          # 源码构建（检查依赖、拷 lib、meson
 scripts/verify-ui.sh manager     # 隔离 HOME 启动 + grim 截图
 scripts/verify-ui.sh settings
 scripts/verify-ui.sh install /path/to/app.AppImage
+meson test                 # 单元检查（配置解析、覆盖文件、隔离状态）；nix 构建时自动跑
 ```
 
 `docs/playbook.md` 记录了历史坑与根因（tooltip、弹层事件路由、配色模板、窗口装饰、拆分规则等）；`AGENTS.md` 是给贡献者的工作规范，写 UI 前先读它指向的 luciole / noctalia 参考源码。

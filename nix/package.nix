@@ -118,6 +118,13 @@ stdenv.mkDerivation {
 
   mesonFlags = [ "-Dappimage_runner=${appimageRunner}" ];
 
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    meson test --print-errorlogs
+    runHook postCheck
+  '';
+
   postFixup = ''
     wrapProgram $out/bin/appimage-manager \
       --prefix PATH : ${lib.makeBinPath [ squashfs-tools desktop-file-utils curl ]}

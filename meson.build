@@ -86,4 +86,22 @@ install_data('assets/translations/en.json', 'assets/translations/zh.json',
 install_data('share/appimage-manager.desktop', install_dir: get_option('datadir') / 'applications')
 install_data('share/appimage-manager.svg', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
 
+
+# Pure-logic checks: config parsing, override files, isolation state. Runs as
+# `meson test` and from the Nix checkPhase.
+test_units = executable('test-units',
+  files(
+    'tests/test_units.cpp',
+    'src/app/config.cpp',
+    'src/app/desktop_override.cpp',
+    'src/app/isolation.cpp',
+    'src/app/launch_config.cpp',
+  ),
+  include_directories: [app_include],
+  dependencies: [noctalia_ui_dep],
+  cpp_args: ['-DAIM_USE_APPIMAGE_RUN=0'],
+  install: false,
+)
+test('units', test_units)
+
 summary('version', meson.project_version())
