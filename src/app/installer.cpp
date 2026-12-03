@@ -1511,65 +1511,68 @@ bool Installer::syncExtraDesktops(const InstalledApp& app, std::string& error) {
   std::error_code fs_error;
   const auto launcher = launcherPath(app.appimagePath.stem().string());
   const auto root = sandboxRoot(app.appimagePath);
-  std::vector<std::string> recorded;
+  std::vector<std::filesystem::path> sources;
+  // Entries the app wrote into its own XDG_DATA_HOME (ElyOffice writes there).
+  const auto hidden_apps = root / "share" / "applications";
+  for (const auto& entry : std::filesystem::directory_iterator(hidden_apps, fs_error)) {
+    if (entry.is_regular_file() && entry.path().extension() == ".desktop") {
+      sources.push_back(entry.path());
+    }
+  }
+  // Entries already in the applications dir that still reference the image.
   for (const auto& entry : std::filesystem::directory_iterator(m_applicationsDir, fs_error)) {
-    if (!entry.is_regular_file() || entry.path().extension() != ".desktop") {
+    if (entry.is_regular_file() && entry.path().extension() == ".desktop") {
+      sources.push_back(entry.path());
+    }
+  }
+  std::vector<std::string> recorded;
+  for (const auto& source : sources) {
+    std::ifstream in(source);
+    if (!in) {
       continue;
     }
-    std::ifstream file(entry.path());
-    std::string line;
-    std::string exec_line;
-    std::string image_args;
-    while (std::getline(file, line)) {
-      if (line.rfind("Exec=", 0) == 0) {
-        exec_line = line;
-        // Keep everything after the image path as arguments for the launcher.
-        const auto position = line.find(app.appimagePath.string());
-        if (position != std::string::npos) {
-          image_args = line.substr(position + app.appimagePath.string().size());
-          // The original Exec usually quotes the image path; drop the closing quote
-          // and leading spaces, then re-add a single space before the arguments.
-          while (!image_args.empty() && (image_args.front() == '"' || image_args.front() == ' ')) {
-            image_args.erase(0, 1);
-          }
-          if (!image_args.empty()) {
-            image_args = " " + image_args;
-          }
-        }
-        break;
-      }
-    }
-    if (exec_line.empty() || image_args.empty() && exec_line.find(app.appimagePath.string()) == std::string::npos) {
+    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (content.find(app.appimagePath.string()) == std::string::npos) {
       continue;
     }
-    std::ifstream again(entry.path());
-    const std::string content((std::istreambuf_iterator<char>(again)), std::istreambuf_iterator<char>());
     std::string rewritten;
     std::size_t start = 0;
+    bool touched = false;
     while (start < content.size()) {
       auto end = content.find('\n', start);
       if (end == std::string::npos) {
         end = content.size();
       }
-      const std::string current = content.substr(start, end - start);
-      if (current.rfind("Exec=", 0) == 0) {
-        rewritten += "Exec=\"" + launcher.string() + "\"" + image_args + "\n";
-      } else {
-        rewritten += current + "\n";
+      std::string line = content.substr(start, end - start);
+      if (line.rfind("Exec=", 0) == 0) {
+        const auto position = line.find(app.appimagePath.string());
+        if (position != std::string::npos) {
+          std::string args = line.substr(position + app.appimagePath.string().size());
+          while (!args.empty() && (args.front() == '"' || args.front() == ' ')) {
+            args.erase(0, 1);
+          }
+          if (!args.empty()) {
+            args = " " + args;
+          }
+          line = "Exec=\"" + launcher.string() + "\"" + args;
+          touched = true;
+        }
       }
+      rewritten += line + "\n";
       start = end + 1;
     }
-    {
-      std::ofstream out(entry.path(), std::ios::trunc);
-      if (!out) {
-        error = i18n::tr("error.cannot-write") + entry.path().string();
-        return false;
-      }
-      out << rewritten;
+    if (!touched) {
+      continue;
     }
-    recorded.push_back(entry.path().filename().string());
+    const auto target = m_applicationsDir / source.filename();
+    std::ofstream out(target, std::ios::trunc);
+    if (!out) {
+      error = i18n::tr("error.cannot-write") + target.string();
+      return false;
+    }
+    out << rewritten;
+    recorded.push_back(source.filename().string());
   }
-  // Remember which entries we rewrote so uninstall can remove them.
   std::error_code dir_error;
   std::filesystem::create_directories(root, dir_error);
   std::ofstream record(root / "extra-desktops");
