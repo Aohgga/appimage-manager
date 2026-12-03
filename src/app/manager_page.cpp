@@ -1120,7 +1120,7 @@ int Application::gridColumnsFor(float width, float iconSize){
   constexpr float gap = Style::spaceSm;
   constexpr float inset = Style::spaceSm;
   const float usable = std::max(0.0F, width - 2.0F * inset);
-  const float min_cell = std::max(88.0F, iconSize + 24.0F);
+  const float min_cell = std::max(120.0F, iconSize + 40.0F);
   return std::clamp(static_cast<int>((usable + gap) / (min_cell + gap)), 2, 8);
 }
 
@@ -1130,7 +1130,7 @@ std::unique_ptr<Node> Application::buildGridContent(){
   const int columns = gridColumnsFor(static_cast<float>(m_surface->width()), m_config.gridIconSize);
   m_gridColumns = columns;
   const float cell_width = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-  const float cell_height = m_config.gridIconSize + 104.0F;
+  const float cell_height = m_config.gridIconSize + 76.0F;
   auto grid = ui::column({.align = FlexAlign::Stretch, .gap = gap, .fillWidth = true});
   auto row = ui::row({.align = FlexAlign::Start, .gap = gap, .fillWidth = true});
   int used = 0;
