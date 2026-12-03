@@ -1346,19 +1346,28 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       const auto wrapper_path = root / "shell-wrapper.sh";
       {
         std::ofstream wrapper(wrapper_path, std::ios::trunc);
+        // Resolve the per-user profile now (on the host); inside the sandbox
+        // /etc/profiles is hidden, so the wrapper cannot look it up at runtime.
+        std::string profile_bin;
+        {
+          std::error_code profile_error;
+          const auto profile = std::filesystem::canonical(
+              std::filesystem::path("/etc/profiles/per-user") / g_get_user_name(), profile_error
+          );
+          if (!profile_error && std::filesystem::is_directory(profile / "bin", profile_error)) {
+            profile_bin = (profile / "bin").string();
+          }
+        }
         wrapper << "#!/bin/sh\n"
                    "export XDG_CONFIG_HOME=\"$HOME/.config\"\n"
                    "export XDG_CACHE_HOME=\"$HOME/.cache\"\n"
                    "export XDG_DATA_HOME=\"$HOME/.local/share\"\n"
                    "export XDG_STATE_HOME=\"$HOME/.local/state\"\n"
-                   "unset AIM_ISOLATED_DIR\n"
-                   // Commands like btop live in the per-user profile; resolve it to the
-                   // real store path (appimage-run's FHS hides /etc/profiles).
-                   "user_profile=\"$(readlink -f \"/etc/profiles/per-user/$(id -un)\" 2>/dev/null)\"\n"
-                   "if [ -n \"$user_profile\" ] && [ -d \"$user_profile/bin\" ]; then\n"
-                   "  export PATH=\"$user_profile/bin:$PATH\"\n"
-                   "fi\n"
-                   "exec \"${AIM_REAL_SHELL:-/bin/sh}\" \"$@\"\n";
+                   "unset AIM_ISOLATED_DIR\n";
+        if (!profile_bin.empty()) {
+          wrapper << "export PATH=" << shellQuote(profile_bin) << ":\"$PATH\"\n";
+        }
+        wrapper << "exec \"${AIM_REAL_SHELL:-/bin/sh}\" \"$@\"\n";
       }
       std::error_code wrapper_error;
       std::filesystem::permissions(

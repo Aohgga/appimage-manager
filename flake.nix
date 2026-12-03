@@ -51,9 +51,11 @@
     in
     {
       packages = eachSystem (pkgs: {
-        default = mkPackage pkgs "appimage-run";
-        appimage-manager = mkPackage pkgs "appimage-run";
-        direct = mkPackage pkgs "direct";
+        # Run images directly: no appimage-run dependency. An explicit appimage-run
+        # flavored build stays available for users who prefer the FHS wrapper.
+        default = mkPackage pkgs "direct";
+        appimage-manager = mkPackage pkgs "direct";
+        appimage-run = mkPackage pkgs "appimage-run";
       });
 
       checks = eachSystem (pkgs: {
@@ -61,7 +63,7 @@
       });
 
       overlays.default = _final: prev: {
-        appimage-manager = mkPackage prev "appimage-run";
+        appimage-manager = mkPackage prev "direct";
       };
 
       nixosModules = {
