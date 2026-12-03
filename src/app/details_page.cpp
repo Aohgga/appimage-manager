@@ -581,7 +581,6 @@ void Application::buildDetailsUi(){
           .viewportPaddingH = Style::spaceSm,
           .viewportPaddingV = Style::spaceSm,
           .fillWidth = true,
-          .fillHeight = true,
           .flexGrow = 1.0F,
       }
   );

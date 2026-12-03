@@ -924,7 +924,7 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
       }
   ));
   ProgressBar* progress_bar = nullptr;
-  auto area = hoverArea(std::move(row), row_surface, row_height, selected, 0.0F, app.slug, &progress_bar, false);
+  auto area = hoverArea(std::move(row), row_surface, row_height, selected, 0.0F, app.slug, &progress_bar);
   if (!selected && hovered && !isUpdating(app.slug)) {
     row_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
   }
@@ -977,41 +977,53 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .maxLines = 1,
       }
   ));
+  auto run_button = ui::button(
+      {
+          .glyph = "player-play",
+          .glyphSize = Style::baseGlyphSize,
+          .controlHeight = Style::controlHeightSm,
+          .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr("menu.run"),
+          .width = Style::controlHeightSm,
+          .onClick = [this, app] { launchApp(app); },
+      }
+  );
+  auto trash_button = ui::button(
+      {
+          .glyph = "trash",
+          .glyphSize = Style::baseGlyphSize,
+          .controlHeight = Style::controlHeightSm,
+          .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr("common.trash"),
+          .width = Style::controlHeightSm,
+          .onClick = [this, app] { requestUninstall(app); },
+      }
+  );
+  auto info_button = ui::button(
+      {
+          .glyph = "info-circle",
+          .glyphSize = Style::baseGlyphSize,
+          .controlHeight = Style::controlHeightSm,
+          .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr("menu.details"),
+          .width = Style::controlHeightSm,
+          .onClick = [this, app] { openDetailsWindow(app); },
+      }
+  );
+  for (auto* button : {run_button.get(), trash_button.get(), info_button.get()}) {
+    // Keep the whole tile highlighted while the pointer is over an action button.
+    button->setOnEnter([this, card_surface] {
+      card_surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+      m_surface->requestRedraw();
+    });
+    button->setOnLeave([this, card_surface] {
+      card_surface->clearFill();
+      m_surface->requestRedraw();
+    });
+  }
   card->addChild(ui::row(
       {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs, .fillWidth = true},
-      ui::button(
-          {
-              .glyph = "player-play",
-              .glyphSize = Style::baseGlyphSize,
-              .controlHeight = Style::controlHeightSm,
-              .variant = ButtonVariant::Ghost,
-              .tooltip = i18n::tr("menu.run"),
-              .width = Style::controlHeightSm,
-              .onClick = [this, app] { launchApp(app); },
-          }
-      ),
-      ui::button(
-          {
-              .glyph = "trash",
-              .glyphSize = Style::baseGlyphSize,
-              .controlHeight = Style::controlHeightSm,
-              .variant = ButtonVariant::Ghost,
-              .tooltip = i18n::tr("common.trash"),
-              .width = Style::controlHeightSm,
-              .onClick = [this, app] { requestUninstall(app); },
-          }
-      ),
-      ui::button(
-          {
-              .glyph = "info-circle",
-              .glyphSize = Style::baseGlyphSize,
-              .controlHeight = Style::controlHeightSm,
-              .variant = ButtonVariant::Ghost,
-              .tooltip = i18n::tr("menu.details"),
-              .width = Style::controlHeightSm,
-              .onClick = [this, app] { openDetailsWindow(app); },
-          }
-      )
+      std::move(run_button), std::move(trash_button), std::move(info_button)
   ));
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(card), card_surface, height, selected, width, app.slug, &progress_bar);
