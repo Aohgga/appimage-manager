@@ -1,5 +1,7 @@
 #include "app/installer.h"
 
+#include "app/launch_config.h"
+
 #include "app/updater.h"
 
 #include "i18n/i18n.h"
@@ -1237,6 +1239,14 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       return false;
     }
     file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
+    const LaunchConfig launch = loadLaunchConfig(app.appimagePath.stem().string());
+    for (const auto& entry : launch.env) {
+      const auto equals = entry.find('=');
+      if (equals == std::string::npos || equals == 0) {
+        continue;
+      }
+      file << "export " << entry.substr(0, equals) << "=" << shellQuote(entry.substr(equals + 1)) << "\n";
+    }
     const auto root = sandboxRoot(app.appimagePath);
     if (state.config) {
       file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
@@ -1253,10 +1263,11 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export XDG_CACHE_HOME=" << shellQuote((root / "cache").string()) << "\n";
       file << "mkdir -p \"$HOME\" \"$XDG_DATA_HOME\" \"$XDG_CACHE_HOME\"\n";
     }
+    const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
 #if AIM_USE_APPIMAGE_RUN
-    file << "exec appimage-run " << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
+    file << "exec appimage-run " << shellQuote(app.appimagePath.string()) << " " << extra << "\"$@\"\n";
 #else
-    file << "exec " << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
+    file << "exec " << shellQuote(app.appimagePath.string()) << " " << extra << "\"$@\"\n";
 #endif
     file.close();
     if (!file) {
@@ -1294,6 +1305,8 @@ void Installer::applyIsolation(const InstalledApp& app) const {
   migrateNestedConfig(root, state.config ? root / "config" : std::filesystem::path(g_get_user_config_dir()));
   createSandboxDirs(root, state);
 }
+
+bool Installer::refreshLauncher(const InstalledApp& app) const { return writeLauncher(app); }
 
 void Installer::setIsolation(const InstalledApp& app, const IsolationState& state) {
   saveIsolationOverride(app.appimagePath.stem().string(), state, loadIsolationDefaults());

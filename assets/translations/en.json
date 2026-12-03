@@ -191,5 +191,10 @@
   "notice.trashed-many": "Moved to trash:",
   "error.uninstall-partial": "Could not trash:",
   "details.rollback": "Roll back",
-  "error.no-rollback": "No previous version available"
+  "error.no-rollback": "No previous version available",
+  "details.launch-args": "Launch arguments",
+  "details.launch-args.desc": "Inserted after the image path (shell syntax allowed)",
+  "details.launch-env": "Environment",
+  "details.launch-env.desc": "KEY=VALUE pairs separated by spaces",
+  "notice.launch-config-saved": "Launch settings saved"
 }

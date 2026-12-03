@@ -6,6 +6,7 @@
 #include "app/deferred_call_poll_source.h"
 #include "app/dnd.h"
 #include "app/installer.h"
+#include "app/launch_config.h"
 #include "app/log.h"
 #include "app/main_loop.h"
 #include "app/timer_poll_source.h"
@@ -122,6 +123,15 @@ constexpr std::uint32_t kBtnLeft = 0x110;
         std::fprintf(stderr, "appimage-manager: %s\n", i18n::tr("details.missing").c_str());
         return 1;
       }
+      const auto launch = loadLaunchConfig(*m_detailsSlug);
+      m_launchArgs = launch.args;
+      m_launchEnv.clear();
+      for (const auto& env : launch.env) {
+        if (!m_launchEnv.empty()) {
+          m_launchEnv += " ";
+        }
+        m_launchEnv += env;
+      }
     }
 
     if (m_path.has_value()) {
@@ -179,11 +189,11 @@ constexpr std::uint32_t kBtnLeft = 0x110;
                     manager ? m_config.windowWidth : (m_settingsOnly ? 980 : (detail_window ? 640 : 560))
                 ),
                 .height = static_cast<std::uint32_t>(
-                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 520 : 320))
+                    manager ? m_config.windowHeight : (m_settingsOnly ? 700 : (detail_window ? 600 : 320))
                 ),
                 .minWidth = static_cast<std::uint32_t>(manager ? 640 : (m_settingsOnly ? 640 : 480)),
                 .minHeight = static_cast<std::uint32_t>(
-                    manager ? 480 : (m_settingsOnly ? 480 : (detail_window ? 360 : 280))
+                    manager ? 480 : (m_settingsOnly ? 480 : (detail_window ? 480 : 280))
                 ),
                 .title = m_settingsOnly ? i18n::tr("settings.title")
                                          : (detail_window ? i18n::tr("details.title") : "AppImage"),

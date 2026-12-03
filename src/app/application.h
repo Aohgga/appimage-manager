@@ -319,6 +319,8 @@ private:
 
   std::optional<std::string> m_path;
   std::optional<std::string> m_detailsSlug;
+  std::string m_launchArgs;
+  std::string m_launchEnv;
   AppConfig m_config;
   Installer m_installer;
   std::optional<AppImageInfo> m_info;

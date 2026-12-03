@@ -119,6 +119,9 @@ public:
   // True when the last update left a <image>.old next to the image.
   bool canRollback(const InstalledApp& app) const;
 
+  // Rewrites the launcher (after launch args/env or isolation changes).
+  bool refreshLauncher(const InstalledApp& app) const;
+
   // Swaps the image with <image>.old, restoring the previous version.
   bool rollback(InstalledApp& app, std::string& error);
 

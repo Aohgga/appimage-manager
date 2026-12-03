@@ -43,6 +43,7 @@ app_sources = files(
   'src/app/install_page.cpp',
   'src/app/installer.cpp',
   'src/app/isolation.cpp',
+  'src/app/launch_config.cpp',
   'src/app/manager_page.cpp',
   'src/app/settings_page.cpp',
   'src/app/log.cpp',

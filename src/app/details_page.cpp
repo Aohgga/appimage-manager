@@ -1,5 +1,8 @@
 #include "app/application.h"
 
+#include "app/launch_config.h"
+
+#include <sstream>
 #include <string>
 
 namespace aim {
@@ -85,6 +88,23 @@ void Application::buildDetailsUi(){
     );
   };
 
+  const auto save_launch = [this, app] {
+    LaunchConfig config;
+    config.args = m_launchArgs;
+    std::istringstream stream(m_launchEnv);
+    for (std::string token; stream >> token;) {
+      if (token.find('=') != std::string::npos) {
+        config.env.push_back(token);
+      }
+    }
+    saveLaunchConfig(app.appimagePath.stem().string(), config);
+    m_installer.refreshLauncher(app);
+    if (m_status != nullptr) {
+      m_status->setText(i18n::tr("notice.launch-config-saved"));
+      m_surface->requestRedraw();
+    }
+  };
+
   m_root = ui::column(
       {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
        .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity), .fillWidth = true, .clipChildren = true},
@@ -128,6 +148,30 @@ void Application::buildDetailsUi(){
           )
       ),
       ui::separator({}),
+      settingsRow(
+          i18n::tr("details.launch-args"), i18n::tr("details.launch-args.desc"),
+          ui::input(
+              {
+                  .value = m_launchArgs,
+                  .placeholder = "--flag value",
+                  .width = 260.0F,
+                  .onChange = [this](const std::string& value) { m_launchArgs = value; },
+                  .onFocusLoss = save_launch,
+              }
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.launch-env"), i18n::tr("details.launch-env.desc"),
+          ui::input(
+              {
+                  .value = m_launchEnv,
+                  .placeholder = "KEY=VALUE KEY2=VALUE",
+                  .width = 260.0F,
+                  .onChange = [this](const std::string& value) { m_launchEnv = value; },
+                  .onFocusLoss = save_launch,
+              }
+          )
+      ),
       settingsRow(
           i18n::tr("details.isolate-config"), i18n::tr("details.isolate-config.desc"),
           ui::row(
