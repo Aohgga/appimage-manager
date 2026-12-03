@@ -435,9 +435,7 @@ void migrateLegacyPortable(const std::filesystem::path& appimage, const std::fil
 // isolation leaves an existing sandbox alone: it still holds the app's data.
 void createSandboxDirs(const std::filesystem::path& root, const IsolationState& state) {
   std::error_code error;
-  // HOME isolation changes what $HOME/.config resolves to, so config always lives
-  // in the dedicated dir; otherwise it nests under home/.config.
-  if (state.config || state.home) {
+  if (state.config) {
     std::filesystem::create_directories(root / "config", error);
   }
   if (state.home) {
@@ -447,17 +445,17 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
   }
 }
 
-// Older builds with only HOME isolated let apps write into home/.config. Move that
-// content into the dedicated config dir so it matches the current layout.
-void migrateNestedConfig(const std::filesystem::path& root) {
+// Older builds let apps write into home/.config even with config isolation off.
+// Move that content to wherever config lives now: the sandbox config dir when
+// config isolation is on, otherwise the real user config dir.
+void migrateNestedConfig(const std::filesystem::path& root, const std::filesystem::path& target) {
   const auto nested = root / "home" / ".config";
-  const auto target = root / "config";
   std::error_code error;
   if (!std::filesystem::exists(nested, error)) {
     return;
   }
   if (!std::filesystem::exists(target, error)) {
-    std::filesystem::create_directories(root, error);
+    std::filesystem::create_directories(target, error);
     std::filesystem::rename(nested, target, error);
     return;
   }
@@ -1213,11 +1211,14 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     }
     file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
     const auto root = sandboxRoot(app.appimagePath);
-    if (state.config || state.home) {
-      // With HOME isolated, leaving XDG_CONFIG_HOME unset would put configs in
-      // home/.config instead of the dedicated config dir.
+    if (state.config) {
       file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
       file << "mkdir -p \"$XDG_CONFIG_HOME\"\n";
+    } else if (state.home) {
+      // Only HOME is isolated: keep the real config dir. Capture it before HOME
+      // changes, otherwise the app would write into home/.config.
+      file << "real_config_dir=\"${XDG_CONFIG_HOME:-$HOME/.config}\"\n";
+      file << "export XDG_CONFIG_HOME=\"$real_config_dir\"\n";
     }
     if (state.home) {
       file << "export HOME=" << shellQuote((root / "home").string()) << "\n";
@@ -1263,7 +1264,7 @@ void Installer::applyIsolation(const InstalledApp& app) const {
   const auto state = isolationFor(app);
   const auto root = sandboxRoot(app.appimagePath);
   migrateLegacyPortable(app.appimagePath, root);
-  migrateNestedConfig(root);
+  migrateNestedConfig(root, state.config ? root / "config" : std::filesystem::path(g_get_user_config_dir()));
   createSandboxDirs(root, state);
 }
 
@@ -1293,7 +1294,7 @@ void Installer::syncIsolation() const {
     const auto state = resolveIsolation(entry.path().stem().string(), defaults);
     const auto root = sandboxRoot(entry.path());
     migrateLegacyPortable(entry.path(), root);
-    migrateNestedConfig(root);
+    migrateNestedConfig(root, state.config ? root / "config" : std::filesystem::path(g_get_user_config_dir()));
     createSandboxDirs(root, state);
     InstalledApp app;
     app.appimagePath = entry.path();

@@ -279,12 +279,16 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 └── cache/    → XDG_CACHE_HOME
 ```
 
-- **隔离配置**：启动器把 `XDG_CONFIG_HOME` 指到 `config/`。
-- **隔离 HOME**：再指 `HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME` 到 `home/`、`share/`、`cache/`；配置仍然进 `config/`（HOME 变了，不显式设置的话会嵌套到 `home/.config`）。
+两个开关互相独立：
+
+- **只开隔离配置**：启动器把 `XDG_CONFIG_HOME` 指到 `config/`，HOME 不变。→ 只隔离配置。
+- **只开隔离 HOME**：启动器把 `HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME` 指到 `home/`、`share/`、`cache/`；配置不隔离，仍写进真实 `~/.config`（启动器在改 HOME 之前捕获它）。→ 只隔离 HOME。
+- **两个都开**：配置和 HOME 都进隐藏目录。
+- **都关**：都不隔离。
 - **开关**：设置 → 行为里是全局默认；每个应用右键菜单有「隔离配置目录 / 隔离 HOME」单独覆盖。覆盖记录在 `~/.config/appimage-manager/isolation/<slug>.toml`，删掉文件就回到全局默认。改动重启应用后生效。
 - **为什么需要启动器**：NixOS 的 `appimage-run` 会把镜像缓存到 `~/.cache/appimage-run/<hash>` 再运行，AppImage runtime 自带的 portable 检测看不到原目录。所以 GUI 运行、desktop 条目和 `~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`，由启动器导出环境变量后再启动镜像；绕过启动器直接运行 AppImage 不会隔离。
 - **关闭隔离**：隐藏目录保留（应用数据在里面），启动器不再导出变量；重新开启直接复用。已有配置不迁移，应用第一次在隔离目录启动会像新安装。
-- **从旧版本升级**：以前散落在镜像旁的 `<image>.config` / `.home` / `.share`（含 `.off`、`.off-N` 变体）会合并进隐藏目录；`.cache` 变体直接删除（缓存可重建），不会再留下 `.off` 目录。旧版仅隔离 HOME 时产生的 `home/.config` 会合并进 `config/`。
+- **从旧版本升级**：以前散落在镜像旁的 `<image>.config` / `.home` / `.share`（含 `.off`、`.off-N` 变体）会合并进隐藏目录；`.cache` 变体直接删除（缓存可重建），不会再留下 `.off` 目录。旧版产生的嵌套 `home/.config` 会合并回当前生效的配置位置（隔离配置时进 `config/`，否则进真实 `~/.config`）。
 
 ## 文件位置
 

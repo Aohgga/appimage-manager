@@ -171,9 +171,12 @@
 - 状态：全局默认在 `config.toml` 的 `isolate_config` / `isolate_home`；每应用覆盖在
   `~/.config/appimage-manager/isolation/<slug>.toml`（与默认相同则删除）。
 - 关闭隔离：隐藏目录保留（应用数据在里面），启动器只是不再导出变量；重新开启复用。
-- **坑**：只隔离 HOME 时若不设 `XDG_CONFIG_HOME`，应用会把配置写进 `home/.config`（嵌套且与
-  config/ 分离）。启动器在 `state.home` 时也导出 `XDG_CONFIG_HOME=config/`；旧版嵌套的
-  `home/.config` 由 `migrateNestedConfig()` 合并进 `config/`。
+- **两个开关独立**：只开 config → 仅 `XDG_CONFIG_HOME=config/`；只开 home → 仅
+  `HOME`/`XDG_DATA_HOME`/`XDG_CACHE_HOME` 指向隐藏目录，`XDG_CONFIG_HOME` 在改 HOME 之前
+  用 `${XDG_CONFIG_HOME:-$HOME/.config}` 捕获并显式导出（否则应用会把配置写进
+  `home/.config`）；两个都开 → 都指向隐藏目录。
+- 旧版嵌套的 `home/.config` 由 `migrateNestedConfig(root, target)` 合并回当前生效的配置
+  位置（`target` 为 `root/config` 或真实用户配置目录）。
 - 启动器：`$XDG_DATA_HOME/appimage-manager/launchers/<slug>`，由 GUI、desktop `Exec=`、
   PATH 链接统一调用，`exec appimage-run <image>`（direct 构建则 `exec <image>`）。
 - 旧 desktop 条目（`Exec=appimage-run "..."`）由 `refreshStale()` 检测到不含启动器路径后重建一次。

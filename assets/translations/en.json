@@ -156,7 +156,7 @@
   "settings.isolate-config": "Isolate app config",
   "settings.isolate-config.desc": "Create a .config folder next to the AppImage; the app writes its settings there instead of ~/.config. Restart the app to apply.",
   "settings.isolate-home": "Isolate HOME too",
-  "settings.isolate-home.desc": "Give the app its own HOME (.home/.share/.cache); config still goes into .config. It cannot see your real home; file dialogs and downloads change. Restart to apply.",
+  "settings.isolate-home.desc": "Isolate HOME only (.home/.share/.cache); config stays in your real ~/.config. The app cannot see your real home; file dialogs and downloads change. Restart to apply.",
   "menu.enable-isolation": "Isolate config folder",
   "menu.disable-isolation": "Stop isolating config",
   "menu.enable-isolation-home": "Isolate HOME",
