@@ -979,11 +979,13 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .align = FlexAlign::Center,
           .justify = FlexJustify::Center,
           .gap = Style::spaceXs,
+          .padding = Style::spaceSm,
           .fillWidth = true,
           .fillHeight = true,
-          .flexGrow = 1.0F,
       }
   );
+  card->setStyleRadius(Style::radiusLg);
+  Flex* card_surface = card.get();
   card->addChild(appIcon(app, m_config.gridIconSize));
   card->addChild(ui::label(
       {
@@ -1004,69 +1006,15 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .maxLines = 1,
       }
   ));
-  auto run_button = ui::button(
-      {
-          .glyph = "player-play",
-          .glyphSize = Style::baseGlyphSize,
-          .controlHeight = Style::controlHeightSm,
-          .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr("menu.run"),
-          .width = Style::controlHeightSm,
-          .onClick = [this, app] { launchApp(app); },
-      }
-  );
-  auto trash_button = ui::button(
-      {
-          .glyph = "trash",
-          .glyphSize = Style::baseGlyphSize,
-          .controlHeight = Style::controlHeightSm,
-          .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr("common.trash"),
-          .width = Style::controlHeightSm,
-          .onClick = [this, app] { requestUninstall(app); },
-      }
-  );
-  auto info_button = ui::button(
-      {
-          .glyph = "info-circle",
-          .glyphSize = Style::baseGlyphSize,
-          .controlHeight = Style::controlHeightSm,
-          .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr("menu.details"),
-          .width = Style::controlHeightSm,
-          .onClick = [this, app] { openDetailsWindow(app); },
-      }
-  );
-  auto* run_ptr = run_button.get();
-  auto* trash_ptr = trash_button.get();
-  auto* info_ptr = info_button.get();
-  auto button_column = ui::column(
-      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs},
-      std::move(run_button), std::move(trash_button), std::move(info_button)
-  );
-  auto frame = ui::row(
-      {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm,
-       .paddingV = Style::spaceXs, .paddingH = Style::spaceMd, .fillWidth = true, .fillHeight = true},
-      std::move(card), std::move(button_column)
-  );
-  frame->setStyleRadius(Style::radiusLg);
-  Flex* card_surface = frame.get();
-  auto* frame_ptr = frame.get();
-
   ProgressBar* progress_bar = nullptr;
-  auto area = hoverArea(std::move(frame), card_surface, height, selected, width, app.slug, &progress_bar);
+  auto area = hoverArea(std::move(card), card_surface, height, selected, width, app.slug, &progress_bar);
   area->setOnEnter([this, card_surface, selected](const InputArea::PointerData&) {
     card_surface->setFill(
         colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
     );
     m_surface->requestRedraw();
   });
-  area->setOnLeave([this, frame_ptr, card_surface, selected] {
-    // The pointer moving from the frame onto one of its buttons still leaves the
-    // area (the button is the new hit target); keep the frame lit in that case.
-    if (Node::hitTest(frame_ptr, m_pointerX, m_pointerY) != nullptr) {
-      return;
-    }
+  area->setOnLeave([this, card_surface, selected] {
     if (selected) {
       card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
     } else {
