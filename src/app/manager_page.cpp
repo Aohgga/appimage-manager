@@ -67,30 +67,8 @@ std::unique_ptr<InputArea> Application::hoverArea(
   }
   area->addChild(std::move(content));
   if (interactive_hover) {
-    area->setOnEnter([this, surface, selected, slug](const InputArea::PointerData&) {
-      if (isUpdating(slug)) {
-        return;
-      }
-      if (!selected) {
-        surface->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
-      }
-      m_surface->requestRedraw();
-    });
-    area->setOnLeave([this, surface, selected, slug] {
-      if (isUpdating(slug)) {
-        return;
-      }
-      // While the pointer is over one of the row's action buttons, that button owns
-      // the highlight; clearing here would flash the row back.
-      if (!m_hoveredButtonSlug.has_value() || *m_hoveredButtonSlug != slug) {
-        if (selected) {
-          surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-        } else {
-          surface->clearFill();
-        }
-      }
-      m_surface->requestRedraw();
-    });
+    // Highlighting is driven by updateHoverFromPointer() only; mixing it with
+    // enter/leave callbacks made the background flash on every pointer move.
   }
   return area;
 }
@@ -876,24 +854,7 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered)
           }
       )
   ));
-  const auto hook_row_hover = [this, row_surface, selected, slug = app.slug](auto* button) {
-    button->setOnEnter([this, row_surface, selected, slug] {
-      m_hoveredButtonSlug = slug;
-      row_surface->setFill(
-          colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
-      );
-      m_surface->requestRedraw();
-    });
-    button->setOnLeave([this, row_surface, selected, slug] {
-      m_hoveredButtonSlug.reset();
-      if (selected) {
-        row_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-      } else {
-        row_surface->clearFill();
-      }
-      m_surface->requestRedraw();
-    });
-  };
+  const auto hook_row_hover = [](auto* /*button*/) {};
   if (canUpdate(app)) {
     const bool has_update = m_updates.contains(app.slug);
     auto update_button = ui::button(
@@ -1042,25 +1003,6 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .onClick = [this, app] { openDetailsWindow(app); },
       }
   );
-  for (auto* button : {run_button.get(), trash_button.get(), info_button.get()}) {
-    // Keep the whole tile highlighted while the pointer is over an action button.
-    button->setOnEnter([this, card_surface, selected, slug = app.slug] {
-      m_hoveredButtonSlug = slug;
-      card_surface->setFill(
-          colorSpecFromRole(selected ? ColorRole::PrimaryContainer : ColorRole::SurfaceContainerHigh)
-      );
-      m_surface->requestRedraw();
-    });
-    button->setOnLeave([this, card_surface, selected, slug = app.slug] {
-      m_hoveredButtonSlug.reset();
-      if (selected) {
-        card_surface->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-      } else {
-        card_surface->clearFill();
-      }
-      m_surface->requestRedraw();
-    });
-  }
   card->addChild(ui::row(
       {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs, .fillWidth = true},
       std::move(run_button), std::move(trash_button), std::move(info_button)

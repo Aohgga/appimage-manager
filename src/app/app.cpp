@@ -1057,7 +1057,6 @@ std::string Application::foldCase(std::string_view value){
     const auto x = static_cast<float>(event.sx);
     const auto y = static_cast<float>(event.sy);
     m_pointerX = x;
-    updateHoverFromPointer();
     m_pointerY = y;
     m_pointerInside = event.type != PointerEvent::Type::Leave;
     // The strip is the window's drag handle; a double press on empty strip space maximises.
@@ -1081,6 +1080,7 @@ std::string Application::foldCase(std::string_view value){
       break;
     case PointerEvent::Type::Motion:
       m_dispatcher->pointerMotion(x, y, event.serial);
+      updateHoverFromPointer();
       break;
     case PointerEvent::Type::Button:
       m_dispatcher->pointerButton(x, y, event.button, event.pressed, event.serial, event.time, event.touch);
