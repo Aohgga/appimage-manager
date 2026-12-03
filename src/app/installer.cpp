@@ -313,39 +313,50 @@ void removeFileQuietly(const std::filesystem::path& path) {
   std::filesystem::remove(path, error);
 }
 
-// Portable isolation directories live next to the image; the AppImage runtime
-// looks for them by name (<image>.config, <image>.home, ...).
-std::filesystem::path portablePath(const std::filesystem::path& appimage, std::string_view suffix) {
-  return std::filesystem::path(appimage.string() + std::string(suffix));
+// All portable data for one image lives in a single hidden directory next to it:
+//   ~/Applications/.<image name>/{config,home,share,cache}
+// The launcher points XDG_CONFIG_HOME / HOME / XDG_DATA_HOME / XDG_CACHE_HOME into it.
+std::filesystem::path sandboxRoot(const std::filesystem::path& appimage) {
+  return appimage.parent_path() / ("." + appimage.filename().string());
 }
 
-// Enables a portable directory by renaming a disabled copy back, or creates it.
-// Disabling renames it to `.off` so the app's data survives a toggle; an old
-// `.off` copy gets a numeric suffix instead of being overwritten.
-void setPortablePath(const std::filesystem::path& path, bool enabled) {
+// Older builds wrote the dirs directly next to the image (<image>.config, ...).
+// Move them into the hidden dir once, so existing data is kept and the app dir
+// stops showing loose portable folders.
+void migrateLegacyPortable(const std::filesystem::path& appimage, const std::filesystem::path& root) {
+  static constexpr std::pair<std::string_view, std::string_view> kLegacy[] = {
+      {".config", "config"}, {".config.off", "config"},
+      {".home", "home"},     {".home.off", "home"},
+      {".share", "share"},   {".share.off", "share"},
+      {".cache", "cache"},   {".cache.off", "cache"},
+  };
+  for (const auto& [suffix, name] : kLegacy) {
+    const auto legacy = std::filesystem::path(appimage.string() + std::string(suffix));
+    const auto target = root / std::string(name);
+    std::error_code error;
+    if (!std::filesystem::exists(legacy, error)) {
+      continue;
+    }
+    if (std::filesystem::exists(target, error)) {
+      continue;
+    }
+    std::filesystem::create_directories(root, error);
+    std::filesystem::rename(legacy, target, error);
+  }
+}
+
+// Creates the subdirectories the isolated environment points at. Disabled
+// isolation leaves an existing sandbox alone: it still holds the app's data.
+void createSandboxDirs(const std::filesystem::path& root, const IsolationState& state) {
   std::error_code error;
-  const std::filesystem::path off = path.string() + ".off";
-  if (enabled) {
-    if (std::filesystem::exists(path, error)) {
-      return;
-    }
-    if (std::filesystem::exists(off, error)) {
-      std::filesystem::rename(off, path, error);
-      if (!error) {
-        return;
-      }
-    }
-    std::filesystem::create_directories(path, error);
-    return;
+  if (state.config) {
+    std::filesystem::create_directories(root / "config", error);
   }
-  if (!std::filesystem::exists(path, error)) {
-    return;
+  if (state.home) {
+    std::filesystem::create_directories(root / "home", error);
+    std::filesystem::create_directories(root / "share", error);
+    std::filesystem::create_directories(root / "cache", error);
   }
-  auto target = off;
-  for (int index = 1; std::filesystem::exists(target, error) && index < 10; ++index) {
-    target = std::filesystem::path(off.string() + "-" + std::to_string(index));
-  }
-  std::filesystem::rename(path, target, error);
 }
 
 // Desktop entry values escape backslashes; newlines/tabs were already folded to spaces
@@ -1047,7 +1058,7 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   removeFileQuietly(m_iconsDir / (slug + ".png"));
   removeFileQuietly(m_iconsDir / (slug + ".svg"));
   removeFileQuietly(m_iconsDir / (slug + ".none"));
-  // The portable <image>.config/.home dirs stay: they hold the app's data.
+  // The hidden sandbox dir (<image>.config/.home live there) stays: it holds the app's data.
   removeFileQuietly(launcherPath(slug));
   removeFromPath(app);
   runProcess({"update-desktop-database", m_applicationsDir.string()});
@@ -1096,18 +1107,15 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       return false;
     }
     file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
+    const auto root = sandboxRoot(app.appimagePath);
     if (state.config) {
-      const auto dir = portablePath(app.appimagePath, ".config");
-      file << "export XDG_CONFIG_HOME=" << shellQuote(dir.string()) << "\n";
+      file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
       file << "mkdir -p \"$XDG_CONFIG_HOME\"\n";
     }
     if (state.home) {
-      const auto home = portablePath(app.appimagePath, ".home");
-      const auto data = portablePath(app.appimagePath, ".share");
-      const auto cache = portablePath(app.appimagePath, ".cache");
-      file << "export HOME=" << shellQuote(home.string()) << "\n";
-      file << "export XDG_DATA_HOME=" << shellQuote(data.string()) << "\n";
-      file << "export XDG_CACHE_HOME=" << shellQuote(cache.string()) << "\n";
+      file << "export HOME=" << shellQuote((root / "home").string()) << "\n";
+      file << "export XDG_DATA_HOME=" << shellQuote((root / "share").string()) << "\n";
+      file << "export XDG_CACHE_HOME=" << shellQuote((root / "cache").string()) << "\n";
       file << "mkdir -p \"$HOME\" \"$XDG_DATA_HOME\" \"$XDG_CACHE_HOME\"\n";
     }
 #if AIM_USE_APPIMAGE_RUN
@@ -1146,10 +1154,9 @@ IsolationState Installer::isolationFor(const InstalledApp& app) const {
 
 void Installer::applyIsolation(const InstalledApp& app) const {
   const auto state = isolationFor(app);
-  setPortablePath(portablePath(app.appimagePath, ".config"), state.config);
-  setPortablePath(portablePath(app.appimagePath, ".home"), state.home);
-  setPortablePath(portablePath(app.appimagePath, ".share"), state.home);
-  setPortablePath(portablePath(app.appimagePath, ".cache"), state.home);
+  const auto root = sandboxRoot(app.appimagePath);
+  migrateLegacyPortable(app.appimagePath, root);
+  createSandboxDirs(root, state);
 }
 
 void Installer::setIsolation(const InstalledApp& app, const IsolationState& state) {
@@ -1176,10 +1183,9 @@ void Installer::syncIsolation() const {
       continue;
     }
     const auto state = resolveIsolation(entry.path().stem().string(), defaults);
-    setPortablePath(portablePath(entry.path(), ".config"), state.config);
-    setPortablePath(portablePath(entry.path(), ".home"), state.home);
-    setPortablePath(portablePath(entry.path(), ".share"), state.home);
-    setPortablePath(portablePath(entry.path(), ".cache"), state.home);
+    const auto root = sandboxRoot(entry.path());
+    migrateLegacyPortable(entry.path(), root);
+    createSandboxDirs(root, state);
     InstalledApp app;
     app.appimagePath = entry.path();
     app.slug = entry.path().stem().string();

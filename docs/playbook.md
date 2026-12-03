@@ -159,16 +159,19 @@
 ## 18. 配置隔离（portable，2026-12）
 
 - AppImage runtime 自带 portable mode：镜像旁存在 `<image>.config` / `<image>.home` 时自动设置
-  `XDG_CONFIG_HOME` / `HOME`。参考 AppManager 的 "true isolated portable mode" 用的是同一机制。
+  `XDG_CONFIG_HOME` / `HOME`。参考 AppManager 的 "true isolated portable mode" 用的同一机制。
 - **坑**：NixOS 的 `appimage-run` 先把镜像缓存到 `~/.cache/appimage-run/<hash>` 再运行，
   runtime 的 portable 检测作用在缓存路径上，原目录的 `.config`/`.home` 不生效（探针
   AppImage 实测：目录存在但 `XDG_CONFIG_HOME` 未设置）。所以必须加启动器显式导出环境变量。
-- 方案：`$XDG_DATA_HOME/appimage-manager/launchers/<slug>` 由 GUI、desktop `Exec=`、PATH 链接
-  统一调用；启动器按隔离状态 export `XDG_CONFIG_HOME` / `HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME`
-  后 `exec appimage-run <image>`（direct 构建则是 `exec <image>`）。
+- **目录结构**：每个应用一个隐藏目录 `~/Applications/.<镜像文件名>/`，内含 `config/`、
+  `home/`、`share/`、`cache/`；启动器把 `XDG_CONFIG_HOME`、`HOME`、`XDG_DATA_HOME`、
+  `XDG_CACHE_HOME` 指进去。散落的 `<image>.config` 等旧目录会被 `migrateLegacyPortable()`
+  一次性移进隐藏目录（含 `.off` 变体）。
 - 状态：全局默认在 `config.toml` 的 `isolate_config` / `isolate_home`；每应用覆盖在
   `~/.config/appimage-manager/isolation/<slug>.toml`（与默认相同则删除）。
-- 关闭隔离不删数据：目录改名为 `.off`，重新开启改回来；`.off` 重名时加数字后缀。
+- 关闭隔离：隐藏目录保留（应用数据在里面），启动器只是不再导出变量；重新开启复用。
+- 启动器：`$XDG_DATA_HOME/appimage-manager/launchers/<slug>`，由 GUI、desktop `Exec=`、
+  PATH 链接统一调用，`exec appimage-run <image>`（direct 构建则 `exec <image>`）。
 - 旧 desktop 条目（`Exec=appimage-run "..."`）由 `refreshStale()` 检测到不含启动器路径后重建一次。
-- 验证：探针 AppImage（真实 runtime + 自制 AppRun 打印环境）+ CLI 安装，确认 launcher 导出、
-  desktop 指向 launcher、`.off` 改名与恢复、旧条目迁移。
+- 验证：探针 AppImage（真实 runtime + 自制 AppRun 打印环境）+ CLI 安装，确认启动器导出、
+  desktop 指向启动器、隐藏目录结构、旧目录迁移、关闭后目录保留且恢复原环境。
