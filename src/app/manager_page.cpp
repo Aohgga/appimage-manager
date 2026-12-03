@@ -982,10 +982,7 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .align = FlexAlign::Center,
           .justify = FlexJustify::Center,
           .gap = Style::spaceXs,
-          .padding = Style::spaceSm,
           .fillWidth = true,
-          .fillHeight = true,
-          .flexGrow = 1.0F,
       }
   );
   card->addChild(appIcon(app, m_config.gridIconSize));
@@ -1044,14 +1041,14 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   auto* run_ptr = run_button.get();
   auto* trash_ptr = trash_button.get();
   auto* info_ptr = info_button.get();
-  auto button_column = ui::column(
-      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs},
+  auto button_row = ui::row(
+      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs, .fillWidth = true},
       std::move(run_button), std::move(trash_button), std::move(info_button)
   );
-  auto frame = ui::row(
-      {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm,
+  auto frame = ui::column(
+      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs,
        .padding = Style::spaceSm, .fillWidth = true, .fillHeight = true},
-      std::move(card), std::move(button_column)
+      std::move(card), std::move(button_row)
   );
   frame->setStyleRadius(Style::radiusLg);
   Flex* card_surface = frame.get();
