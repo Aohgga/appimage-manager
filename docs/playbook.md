@@ -166,7 +166,8 @@
 - **目录结构**：每个应用一个隐藏目录 `~/Applications/.<镜像文件名>/`，内含 `config/`、
   `home/`、`share/`、`cache/`；启动器把 `XDG_CONFIG_HOME`、`HOME`、`XDG_DATA_HOME`、
   `XDG_CACHE_HOME` 指进去。散落的 `<image>.config` 等旧目录会被 `migrateLegacyPortable()`
-  一次性移进隐藏目录（含 `.off` 变体）。
+  移进隐藏目录：活跃目录 rename，`.off`/`.off-N` 变体按目标优先合并；`.cache` 变体直接
+  删除（缓存可重建，避免复制几百 MB）。
 - 状态：全局默认在 `config.toml` 的 `isolate_config` / `isolate_home`；每应用覆盖在
   `~/.config/appimage-manager/isolation/<slug>.toml`（与默认相同则删除）。
 - 关闭隔离：隐藏目录保留（应用数据在里面），启动器只是不再导出变量；重新开启复用。

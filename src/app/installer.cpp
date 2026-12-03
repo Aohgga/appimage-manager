@@ -320,28 +320,114 @@ std::filesystem::path sandboxRoot(const std::filesystem::path& appimage) {
   return appimage.parent_path() / ("." + appimage.filename().string());
 }
 
-// Older builds wrote the dirs directly next to the image (<image>.config, ...).
-// Move them into the hidden dir once, so existing data is kept and the app dir
-// stops showing loose portable folders.
+// Older builds wrote the dirs directly next to the image (<image>.config, and on
+// disable <image>.config.off, <image>.config.off-2, ...). Collect every variant so
+// none of them is left loose in the applications directory.
+struct LegacyPortableDir {
+  std::filesystem::path path;
+  std::string kind;
+  int priority = 0;
+};
+
+std::vector<LegacyPortableDir> legacyPortableDirs(const std::filesystem::path& appimage) {
+  std::vector<LegacyPortableDir> found;
+  std::error_code error;
+  const auto parent = appimage.parent_path();
+  if (parent.empty() || !std::filesystem::is_directory(parent, error)) {
+    return found;
+  }
+  const std::string prefix = appimage.filename().string() + ".";
+  for (const auto& entry : std::filesystem::directory_iterator(parent, error)) {
+    if (error) {
+      break;
+    }
+    std::error_code type_error;
+    if (!entry.is_directory(type_error)) {
+      continue;
+    }
+    const std::string name = entry.path().filename().string();
+    if (name.rfind(prefix, 0) != 0) {
+      continue;
+    }
+    const std::string rest = name.substr(prefix.size());
+    for (const char* kind : {"config", "home", "share", "cache"}) {
+      const std::string plain = kind;
+      if (rest == plain) {
+        found.push_back({.path = entry.path(), .kind = plain, .priority = 3});
+        break;
+      }
+      if (rest == plain + ".off") {
+        found.push_back({.path = entry.path(), .kind = plain, .priority = 2});
+        break;
+      }
+      const std::string off_prefix = plain + ".off-";
+      if (rest.rfind(off_prefix, 0) == 0) {
+        found.push_back({.path = entry.path(), .kind = plain, .priority = 1});
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+// Copies what is missing from `from` into `to`, then deletes `from`; files already
+// present in `to` win.
+void mergeDirectoryInto(const std::filesystem::path& from, const std::filesystem::path& to) {
+  std::error_code error;
+  std::filesystem::create_directories(to, error);
+  std::vector<std::filesystem::path> entries;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(from, error)) {
+    if (error) {
+      break;
+    }
+    entries.push_back(entry.path());
+  }
+  for (const auto& path : entries) {
+    std::error_code relative_error;
+    const auto relative = std::filesystem::relative(path, from, relative_error);
+    if (relative_error || relative.empty()) {
+      continue;
+    }
+    const auto target = to / relative;
+    std::error_code type_error;
+    if (std::filesystem::is_directory(path, type_error)) {
+      std::filesystem::create_directories(target, type_error);
+    } else if (std::filesystem::is_regular_file(path, type_error) &&
+               !std::filesystem::exists(target, type_error)) {
+      std::filesystem::create_directories(target.parent_path(), type_error);
+      std::filesystem::copy_file(path, target, std::filesystem::copy_options::none, type_error);
+    }
+  }
+  std::filesystem::remove_all(from, error);
+}
+
+// Moves legacy dirs into the hidden dir; the active one is renamed, older copies
+// are merged in so no loose `.off` directory remains next to the image.
 void migrateLegacyPortable(const std::filesystem::path& appimage, const std::filesystem::path& root) {
-  static constexpr std::pair<std::string_view, std::string_view> kLegacy[] = {
-      {".config", "config"}, {".config.off", "config"},
-      {".home", "home"},     {".home.off", "home"},
-      {".share", "share"},   {".share.off", "share"},
-      {".cache", "cache"},   {".cache.off", "cache"},
-  };
-  for (const auto& [suffix, name] : kLegacy) {
-    const auto legacy = std::filesystem::path(appimage.string() + std::string(suffix));
-    const auto target = root / std::string(name);
+  auto legacy = legacyPortableDirs(appimage);
+  if (legacy.empty()) {
+    return;
+  }
+  std::sort(legacy.begin(), legacy.end(), [](const LegacyPortableDir& a, const LegacyPortableDir& b) {
+    return a.priority > b.priority;
+  });
+  for (const auto& item : legacy) {
     std::error_code error;
-    if (!std::filesystem::exists(legacy, error)) {
+    if (item.kind == "cache") {
+      // Caches are rebuildable; dropping the old copies avoids copying hundreds
+      // of megabytes into the new directory.
+      std::filesystem::remove_all(item.path, error);
       continue;
     }
-    if (std::filesystem::exists(target, error)) {
-      continue;
+    const auto target = root / item.kind;
+    if (!std::filesystem::exists(target, error)) {
+      std::filesystem::create_directories(root, error);
+      std::filesystem::rename(item.path, target, error);
+      if (!error) {
+        continue;
+      }
     }
-    std::filesystem::create_directories(root, error);
-    std::filesystem::rename(legacy, target, error);
+    mergeDirectoryInto(item.path, target);
   }
 }
 
