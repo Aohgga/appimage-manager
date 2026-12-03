@@ -1354,6 +1354,25 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export AIM_REAL_SHELL=\"${SHELL:-/bin/sh}\"\n";
       file << "export SHELL=" << shellQuote(wrapper_path.string()) << "\n";
     }
+    if (effective.config && app_config.shareFonts) {
+      // Fonts live in the real home; link them into the hidden XDG dirs so apps that
+      // look under XDG_DATA_HOME/fonts or read fontconfig config still see them.
+      const auto real_home = std::filesystem::path(g_get_home_dir());
+      const auto link_into = [](const std::filesystem::path& target, const std::filesystem::path& link) {
+        std::error_code error;
+        if (!std::filesystem::is_directory(target, error)) {
+          return;
+        }
+        std::filesystem::create_directories(link.parent_path(), error);
+        std::error_code remove_error;
+        std::filesystem::remove(link, remove_error);
+        std::error_code link_error;
+        std::filesystem::create_symlink(target, link, link_error);
+      };
+      link_into(real_home / ".local" / "share" / "fonts", root / "share" / "fonts");
+      link_into(real_home / ".config" / "fontconfig", root / "config" / "fontconfig");
+      link_into(real_home / ".fonts", root / "share" / "fonts-legacy");
+    }
     const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
     if (sandbox.enabled) {
       // FUSE mounts are unreliable inside the jail; let the runtime extract instead.

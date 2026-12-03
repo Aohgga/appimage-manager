@@ -304,6 +304,8 @@ AppConfig loadConfig() {
       config.zsyncDelta = value == "true";
     } else if (key == "sandbox_strict") {
       config.sandboxStrict = value == "true";
+    } else if (key == "share_fonts") {
+      config.shareFonts = value == "true";
     } else if (key == "sandbox_network") {
       config.sandboxNetwork = value == "true";
     } else if (key == "isolate_config") {
@@ -371,6 +373,7 @@ void saveConfig(const AppConfig& config) {
   file << "sandbox = " << (config.sandbox ? "true" : "false") << "\n";
   file << "zsync_delta = " << (config.zsyncDelta ? "true" : "false") << "\n";
   file << "sandbox_strict = " << (config.sandboxStrict ? "true" : "false") << "\n";
+  file << "share_fonts = " << (config.shareFonts ? "true" : "false") << "\n";
   file << "sandbox_network = " << (config.sandboxNetwork ? "true" : "false") << "\n";
   file << "isolate_config = " << (config.isolateConfig ? "true" : "false") << "\n";
   file << "isolate_home = " << (config.isolateHome ? "true" : "false") << "\n";

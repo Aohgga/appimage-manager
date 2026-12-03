@@ -39,6 +39,7 @@ struct AppConfig {
   bool sandbox = false;
   bool zsyncDelta = false;
   bool sandboxStrict = false;
+  bool shareFonts = true;
   bool sandboxNetwork = true;
   bool isolateConfig = false;
   bool isolateHome = false;

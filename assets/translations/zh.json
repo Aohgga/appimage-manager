@@ -225,5 +225,7 @@
   "details.sandbox-maps.desc": "源路径[:目标路径][:ro]，目标需在 HOME 或 /tmp 下，多条用 ; 分隔",
   "details.sandbox-maps.placeholder": "/home/aohg/data:$HOME/mapped:rw",
   "details.terminal-mode": "终端专用配置",
-  "details.terminal-mode.desc": "终端自身配置隔离，里面启动的 shell 使用真实配置"
+  "details.terminal-mode.desc": "终端自身配置隔离，里面启动的 shell 使用真实配置",
+  "settings.share-fonts": "读取用户字体",
+  "settings.share-fonts.desc": "把 ~/.local/share/fonts 和 fontconfig 链接进隔离应用"
 }

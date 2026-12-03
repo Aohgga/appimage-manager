@@ -225,5 +225,7 @@
   "details.sandbox-maps.desc": "source[:target][:ro], target must be under HOME or /tmp, entries separated by ;",
   "details.sandbox-maps.placeholder": "/home/me/data:$HOME/mapped:rw",
   "details.terminal-mode": "Terminal mode",
-  "details.terminal-mode.desc": "Isolate the terminal config, but shells started inside it use your real config"
+  "details.terminal-mode.desc": "Isolate the terminal config, but shells started inside it use your real config",
+  "settings.share-fonts": "Read user fonts",
+  "settings.share-fonts.desc": "Link ~/.local/share/fonts and fontconfig into isolated apps"
 }
