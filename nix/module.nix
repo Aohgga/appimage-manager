@@ -39,6 +39,18 @@ in
       '';
     };
 
+    extraPackages = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = [ ];
+      example = lib.literalExpression "with pkgs; [ libepoxy libpulseaudio ]";
+      description = ''
+        Extra packages installed system-wide so AppImages can find libraries
+        missing from their bundle. Useful with the default direct runner: the
+        packages land in the system profile and the dynamic linker finds them
+        like any other system library. Adds to `environment.systemPackages`.
+      '';
+    };
+
     appimageRun.extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [ ];
@@ -61,7 +73,8 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package pkgs.bubblewrap ] ++
-      lib.optional (builtins.hasAttr "zsync-rs" pkgs) pkgs."zsync-rs";
+      lib.optional (builtins.hasAttr "zsync-rs" pkgs) pkgs."zsync-rs" ++
+      cfg.extraPackages;
 
     programs.appimage = lib.mkIf cfg.appimageSupport {
       enable = true;
