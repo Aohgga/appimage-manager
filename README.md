@@ -4,6 +4,8 @@
 
 > 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题，执行交给 `appimage-run`（binfmt，不需要 FUSE）。
 
+> **制作方式**：本项目由 **DeepSeek Harness** 制作，是 **vibe coding** 的产物——代码主要由 AI agent 在人类给出需求、验收结果的前提下生成，不是逐行手写。功能与交互的真实性以测试和运行结果为准，见下面的「构建与开发」。
+
 ## 截图
 
 ![AppImage Manager](docs/screenshot.jpg)
