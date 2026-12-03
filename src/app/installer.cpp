@@ -1324,6 +1324,9 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export XDG_CACHE_HOME=" << shellQuote((root / "cache").string()) << "\n";
       file << "export XDG_DATA_HOME=" << shellQuote((root / "share").string()) << "\n";
       file << "export XDG_STATE_HOME=" << shellQuote((root / "state").string()) << "\n";
+      // Marker so shell rc snippets can restore the real XDG dirs for child processes
+      // (terminals: the emulator keeps its own hidden config, its children get the user's).
+      file << "export AIM_ISOLATED_DIR=" << shellQuote(root.string()) << "\n";
       file << "mkdir -p \"$XDG_CONFIG_HOME\" \"$XDG_CACHE_HOME\" \"$XDG_DATA_HOME\" \"$XDG_STATE_HOME\"\n";
     }
     const std::string extra = launch.args.empty() ? std::string() : launch.args + " ";
