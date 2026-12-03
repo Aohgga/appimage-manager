@@ -60,7 +60,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [ cfg.package pkgs.bubblewrap ];
+    environment.systemPackages = [ cfg.package pkgs.bubblewrap ] ++
+      lib.optional (builtins.hasAttr "zsync-rs" pkgs) pkgs."zsync-rs";
 
     programs.appimage = lib.mkIf cfg.appimageSupport {
       enable = true;

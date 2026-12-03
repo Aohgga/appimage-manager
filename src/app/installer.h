@@ -76,7 +76,7 @@ public:
   // `progress` receives 0..1 while bytes arrive; `cancel` aborts the transfer.
   bool applyUpdate(
       InstalledApp& app, const UpdateInfo& info, std::string& error,
-      std::function<void(double)> progress = {}, std::atomic<bool>* cancel = nullptr
+      std::function<void(double)> progress = {}, std::atomic<bool>* cancel = nullptr, bool delta = false
   );
 
   // Icon for an installed AppImage: the exported hicolor icon first, then a cache

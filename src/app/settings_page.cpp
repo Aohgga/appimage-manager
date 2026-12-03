@@ -595,6 +595,21 @@ void Application::buildSettingsUi(){
                     )
                 ),
                 settingsRow(
+                    i18n::tr("settings.zsync-delta"), i18n::tr("settings.zsync-delta.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.zsyncDelta,
+                                .onChange = [this](bool value) {
+                                  m_config.zsyncDelta = value;
+                                  saveConfig(m_config);
+                                },
+                            }
+                        )
+                    )
+                ),
+                settingsRow(
                     i18n::tr("settings.sandbox"), i18n::tr("settings.sandbox.desc"),
                     ui::row(
                         {.justify = FlexJustify::End, .width = 180.0F},

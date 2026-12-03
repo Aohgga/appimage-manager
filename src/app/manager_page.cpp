@@ -417,7 +417,8 @@ void Application::startUpdateJob(const InstalledApp& app, bool download){
   }
   AIM_LOG("update: start slug=%s download=%d", slug.c_str(), download ? 1 : 0);
 
-  m_updateThread = std::thread([raw, slug, appimage, desktop, information, apps_dir, update, download] {
+  const bool delta = m_config.zsyncDelta;
+  m_updateThread = std::thread([raw, slug, appimage, desktop, information, apps_dir, update, download, delta] {
     Installer installer;
     installer.setAppsDir(apps_dir);
     InstalledApp target;
@@ -431,7 +432,7 @@ void Application::startUpdateJob(const InstalledApp& app, bool download){
       raw->ok = installer.applyUpdate(
           target, update, error,
           [raw](double progress) { raw->progress.store(static_cast<float>(progress), std::memory_order_relaxed); },
-          &raw->cancel
+          &raw->cancel, delta
       );
     } else {
       const auto found = installer.checkUpdate(target, error);
@@ -601,14 +602,15 @@ void Application::applyAllUpdates(){
   m_batchJob = std::move(job);
   refreshManager(i18n::tr("manager.updating"));
   const auto apps_dir = m_installer.appsDir();
-  m_batchThread = std::thread([raw, apps, infos, apps_dir] {
+  const bool delta = m_config.zsyncDelta;
+  m_batchThread = std::thread([raw, apps, infos, apps_dir, delta] {
     Installer installer;
     installer.setAppsDir(apps_dir);
     for (std::size_t index = 0; index < apps.size(); ++index) {
       raw->processed.store(static_cast<int>(index), std::memory_order_relaxed);
       InstalledApp target = apps[index];
       std::string error;
-      if (installer.applyUpdate(target, infos[index], error)) {
+      if (installer.applyUpdate(target, infos[index], error, {}, nullptr, delta)) {
         ++raw->updated;
       } else if (raw->error.empty()) {
         raw->error = error;

@@ -214,5 +214,7 @@
   "details.sandbox": "bwrap sandbox",
   "details.sandbox.desc": "System files read-only; HOME stays writable",
   "details.sandbox-network": "Network in sandbox",
-  "details.sandbox-network.desc": "Off means the sandbox has no network"
+  "details.sandbox-network.desc": "Off means the sandbox has no network",
+  "settings.zsync-delta": "Delta updates (zsync)",
+  "settings.zsync-delta.desc": "Fetch only changed blocks when the server supports it; falls back to a full download"
 }

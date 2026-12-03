@@ -13,6 +13,8 @@ struct UpdateInfo {
   std::string filename;
   std::string url;
   std::string sha1;
+  // URL of the .zsync control file, used by the optional delta path.
+  std::string zsyncUrl;
   std::uintmax_t size = 0;
 };
 
@@ -37,7 +39,7 @@ bool downloadFile(
 // `progress` receives 0..1 while the bytes arrive; `cancel` aborts the transfer.
 bool downloadUpdate(
     const std::filesystem::path& localImage, const UpdateInfo& info, std::string& error,
-    std::function<void(double)> progress = {}, std::atomic<bool>* cancel = nullptr
+    std::function<void(double)> progress = {}, std::atomic<bool>* cancel = nullptr, bool delta = false
 );
 
 } // namespace aim

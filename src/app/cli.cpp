@@ -1,5 +1,7 @@
 #include "app/cli.h"
 
+#include "app/config.h"
+
 #include "app/desktop_override.h"
 #include "app/installer.h"
 
@@ -296,7 +298,7 @@ int commandUpdate(Installer& installer, int argc, char** argv) {
       std::printf(i18n::tr("cli.up.to-date").c_str(), app.name.c_str());
       continue;
     }
-    if (installer.applyUpdate(app, *update, error)) {
+    if (installer.applyUpdate(app, *update, error, {}, nullptr, loadConfig().zsyncDelta)) {
       std::printf(i18n::tr("cli.up.updated").c_str(), app.name.c_str(), update->filename.c_str());
     } else {
       std::printf(i18n::tr("cli.up.failed").c_str(), app.name.c_str(), error.c_str());

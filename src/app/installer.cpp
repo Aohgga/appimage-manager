@@ -1029,10 +1029,10 @@ std::optional<UpdateInfo> Installer::checkUpdate(const InstalledApp& app, std::s
 
 bool Installer::applyUpdate(
     InstalledApp& app, const UpdateInfo& info, std::string& error, std::function<void(double)> progress,
-    std::atomic<bool>* cancel
+    std::atomic<bool>* cancel, bool delta
 ) {
   error.clear();
-  if (!downloadUpdate(app.appimagePath, info, error, std::move(progress), cancel)) {
+  if (!downloadUpdate(app.appimagePath, info, error, std::move(progress), cancel, delta)) {
     return false;
   }
   return registerDesktop(app);

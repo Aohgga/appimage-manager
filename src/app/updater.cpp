@@ -476,6 +476,7 @@ std::optional<UpdateInfo> checkUpdate(
       info.sha1 = header->sha1;
       info.size = header->size;
       info.url = resolveUrl(*zsync_url, header->url.empty() ? header->filename : header->url);
+      info.zsyncUrl = *zsync_url;
       result = info;
     }
   }
@@ -500,28 +501,10 @@ bool downloadFile(
   return true;
 }
 
-bool downloadUpdate(
-    const std::filesystem::path& localImage, const UpdateInfo& info, std::string& error,
-    std::function<void(double)> progress, std::atomic<bool>* cancel
-) {
-  error.clear();
-  // Never stage the download next to the installed AppImage: the apps directory is
-  // watched by the UI, and a file appearing there would rebuild the list mid-download.
+// Moves a verified download into place, keeping the previous image as <image>.old
+// for the rollback action.
+bool replaceImage(const std::filesystem::path& temp, const std::filesystem::path& localImage, std::string& error) {
   std::error_code filesystem_error;
-  const auto download_dir =
-      std::filesystem::path(g_get_user_cache_dir()) / "appimage-manager" / "downloads";
-  std::filesystem::create_directories(download_dir, filesystem_error);
-  const auto temp = download_dir / (localImage.filename().string() + ".download");
-  std::filesystem::remove(temp, filesystem_error);
-  if (!downloadTo(info.url, temp, error, std::move(progress), cancel, {}, info.size)) {
-    error = i18n::tr("update.download-failed") + error;
-    return false;
-  }
-  if (!sameHex(checksumSha1(temp), info.sha1)) {
-    std::filesystem::remove(temp, filesystem_error);
-    error = i18n::tr("update.sha1-failed");
-    return false;
-  }
   std::filesystem::permissions(
       temp,
       std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
@@ -529,7 +512,6 @@ bool downloadUpdate(
           std::filesystem::perms::others_exec,
       std::filesystem::perm_options::replace, filesystem_error
   );
-  // Keep the previous image as <image>.old so the details window can roll back.
   const auto backup = std::filesystem::path(localImage.string() + ".old");
   std::error_code backup_error;
   std::filesystem::remove(backup, backup_error);
@@ -552,6 +534,110 @@ bool downloadUpdate(
     }
   }
   return true;
+}
+
+// Delta update: zsync-rs reuses the local image as a seed and only fetches the
+// changed ranges. Missing tool / unsupported server simply falls back to the full
+// download in downloadUpdate().
+bool deltaUpdate(
+    const std::filesystem::path& localImage, const UpdateInfo& info, std::string& error,
+    std::function<void(double)> progress, std::atomic<bool>* cancel
+) {
+  if (info.zsyncUrl.empty()) {
+    return false;
+  }
+  if (cancel != nullptr && cancel->load(std::memory_order_relaxed)) {
+    error = i18n::tr("update.cancelled");
+    return false;
+  }
+  // zsync-rs is the modern implementation; plain zsync (0.6) accepts the same
+  // -i/-o arguments.
+  gchar* program = g_find_program_in_path("zsync-rs");
+  if (program == nullptr) {
+    program = g_find_program_in_path("zsync");
+  }
+  if (program == nullptr) {
+    return false;
+  }
+  std::error_code filesystem_error;
+  const auto download_dir = std::filesystem::path(g_get_user_cache_dir()) / "appimage-manager" / "downloads";
+  std::filesystem::create_directories(download_dir, filesystem_error);
+  const auto temp = download_dir / (localImage.filename().string() + ".delta");
+  std::filesystem::remove(temp, filesystem_error);
+  if (progress != nullptr) {
+    progress(0.0);
+  }
+  gchar* argv[] = {
+      program,
+      const_cast<gchar*>("-o"),
+      const_cast<gchar*>(temp.c_str()),
+      const_cast<gchar*>("-i"),
+      const_cast<gchar*>(localImage.c_str()),
+      const_cast<gchar*>(info.zsyncUrl.c_str()),
+      nullptr,
+  };
+  gint exit_status = 0;
+  gchar* standard_output = nullptr;
+  gchar* standard_error = nullptr;
+  const gboolean spawned = g_spawn_sync(
+      nullptr, argv, nullptr, static_cast<GSpawnFlags>(0), nullptr, nullptr, &standard_output, &standard_error,
+      &exit_status, nullptr
+  );
+  g_free(program);
+  g_free(standard_output);
+  const std::string delta_error = standard_error != nullptr ? standard_error : "";
+  g_free(standard_error);
+  const bool succeeded = spawned && g_spawn_check_wait_status(exit_status, nullptr);
+  if (!succeeded) {
+    std::filesystem::remove(temp, filesystem_error);
+    return false;
+  }
+  if (!sameHex(checksumSha1(temp), info.sha1)) {
+    std::filesystem::remove(temp, filesystem_error);
+    error = i18n::tr("update.sha1-failed");
+    return false;
+  }
+  if (!replaceImage(temp, localImage, error)) {
+    return false;
+  }
+  if (progress != nullptr) {
+    progress(1.0);
+  }
+  return true;
+}
+
+bool downloadUpdate(
+    const std::filesystem::path& localImage, const UpdateInfo& info, std::string& error,
+    std::function<void(double)> progress, std::atomic<bool>* cancel, bool delta
+) {
+  error.clear();
+  if (delta && cancel != nullptr && cancel->load(std::memory_order_relaxed)) {
+    error = i18n::tr("update.cancelled");
+    return false;
+  }
+  if (delta && deltaUpdate(localImage, info, error, progress, cancel)) {
+    return true;
+  }
+  // Delta missing or failed: continue with a full download.
+  error.clear();
+  // Never stage the download next to the installed AppImage: the apps directory is
+  // watched by the UI, and a file appearing there would rebuild the list mid-download.
+  std::error_code filesystem_error;
+  const auto download_dir =
+      std::filesystem::path(g_get_user_cache_dir()) / "appimage-manager" / "downloads";
+  std::filesystem::create_directories(download_dir, filesystem_error);
+  const auto temp = download_dir / (localImage.filename().string() + ".download");
+  std::filesystem::remove(temp, filesystem_error);
+  if (!downloadTo(info.url, temp, error, std::move(progress), cancel, {}, info.size)) {
+    error = i18n::tr("update.download-failed") + error;
+    return false;
+  }
+  if (!sameHex(checksumSha1(temp), info.sha1)) {
+    std::filesystem::remove(temp, filesystem_error);
+    error = i18n::tr("update.sha1-failed");
+    return false;
+  }
+  return replaceImage(temp, localImage, error);
 }
 
 } // namespace aim
