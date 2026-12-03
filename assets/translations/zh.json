@@ -206,5 +206,13 @@
   "cli.desktop-usage": "用法：appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n",
   "app.title": "AppImage 管理器",
   "settings.notifications": "桌面通知",
-  "settings.notifications.desc": "检查更新或批量更新完成时发送通知"
+  "settings.notifications.desc": "检查更新或批量更新完成时发送通知",
+  "settings.sandbox": "bwrap 沙箱",
+  "settings.sandbox.desc": "在 bubblewrap 笼中运行 AppImage（系统文件只读）",
+  "settings.sandbox-network": "沙箱内允许网络",
+  "settings.sandbox-network.desc": "关闭后沙箱应用无法联网",
+  "details.sandbox": "bwrap 沙箱",
+  "details.sandbox.desc": "系统文件只读；HOME 仍可写",
+  "details.sandbox-network": "沙箱内允许网络",
+  "details.sandbox-network.desc": "关闭后该应用无法联网"
 }

@@ -206,5 +206,13 @@
   "cli.desktop-usage": "usage: appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n",
   "app.title": "AppImage Manager",
   "settings.notifications": "Desktop notifications",
-  "settings.notifications.desc": "Notify when update checks or batch updates finish"
+  "settings.notifications.desc": "Notify when update checks or batch updates finish",
+  "settings.sandbox": "bwrap sandbox",
+  "settings.sandbox.desc": "Run AppImages in a bubblewrap jail (system files read-only)",
+  "settings.sandbox-network": "Network in sandbox",
+  "settings.sandbox-network.desc": "Turn off to cut network access for sandboxed apps",
+  "details.sandbox": "bwrap sandbox",
+  "details.sandbox.desc": "System files read-only; HOME stays writable",
+  "details.sandbox-network": "Network in sandbox",
+  "details.sandbox-network.desc": "Off means the sandbox has no network"
 }

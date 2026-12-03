@@ -593,6 +593,42 @@ void Application::buildSettingsUi(){
                             }
                         )
                     )
+                ),
+                settingsRow(
+                    i18n::tr("settings.sandbox"), i18n::tr("settings.sandbox.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.sandbox,
+                                .onChange = [this](bool value) {
+                                  m_config.sandbox = value;
+                                  saveConfig(m_config);
+                                  m_installer.syncIsolation();
+                                  m_pendingRefresh = true;
+                                  m_surface->requestLayout();
+                                },
+                            }
+                        )
+                    )
+                ),
+                settingsRow(
+                    i18n::tr("settings.sandbox-network"), i18n::tr("settings.sandbox-network.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.sandboxNetwork,
+                                .onChange = [this](bool value) {
+                                  m_config.sandboxNetwork = value;
+                                  saveConfig(m_config);
+                                  m_installer.syncIsolation();
+                                  m_pendingRefresh = true;
+                                  m_surface->requestLayout();
+                                },
+                            }
+                        )
+                    )
                 )
             )
         ),

@@ -60,7 +60,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [ cfg.package ];
+    environment.systemPackages = [ cfg.package pkgs.bubblewrap ];
 
     programs.appimage = lib.mkIf cfg.appimageSupport {
       enable = true;

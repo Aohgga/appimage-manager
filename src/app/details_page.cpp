@@ -1,6 +1,7 @@
 #include "app/application.h"
 
 #include "app/desktop_override.h"
+#include "app/sandbox.h"
 #include "app/launch_config.h"
 
 #include <sstream>
@@ -62,6 +63,13 @@ void Application::buildDetailsUi(){
   const InstalledApp app = *found;
   const auto isolation = m_installer.isolationFor(app);
   const bool on_path = m_installer.isOnPath(app);
+  const auto sandboxFor = [this](const InstalledApp& target) {
+    return resolveSandbox(
+        target.appimagePath.stem().string(),
+        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork}
+    );
+  };
+  const SandboxState sandbox = sandboxFor(app);
 
   const auto detail_row = [](const std::string& key, const std::string& value) {
     return ui::row(
@@ -254,6 +262,50 @@ void Application::buildDetailsUi(){
                         auto state = m_installer.isolationFor(app);
                         state.home = value;
                         m_installer.setIsolation(app, state);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.sandbox"), i18n::tr("details.sandbox.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = sandbox.enabled,
+                      .onChange = [this, app, sandboxFor](bool value) {
+                        auto state = sandboxFor(app);
+                        state.enabled = value;
+                        saveSandboxOverride(
+                            app.appimagePath.stem().string(), state,
+                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork}
+                        );
+                        m_installer.refreshLauncher(app);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.sandbox-network"), i18n::tr("details.sandbox-network.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = sandbox.network,
+                      .onChange = [this, app, sandboxFor](bool value) {
+                        auto state = sandboxFor(app);
+                        state.network = value;
+                        saveSandboxOverride(
+                            app.appimagePath.stem().string(), state,
+                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork}
+                        );
+                        m_installer.refreshLauncher(app);
                         m_pendingRefresh = true;
                         m_surface->requestLayout();
                       },

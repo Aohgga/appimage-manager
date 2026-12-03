@@ -36,6 +36,8 @@ struct AppConfig {
   // Portable isolation defaults: create <image>.config / <image>.home next to the
   // AppImage so the runtime keeps the app's files there instead of the real home.
   bool notifications = true;
+  bool sandbox = false;
+  bool sandboxNetwork = true;
   bool isolateConfig = false;
   bool isolateHome = false;
 };
