@@ -2,7 +2,7 @@
 
 一个基于 [noctalia-ui](https://github.com/noctalia-dev/noctalia) 的 AppImage 管理器：安装、替换、并存、运行、卸载、检查更新，全部在一个窗口里完成。窗口内容由 noctalia-ui 的控件在应用内渲染——自绘 UI，不依赖 GTK/Qt 原生控件，所以外观完全跟随 Noctalia 的配色，而不是系统主题。
 
-> 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题，执行交给 `appimage-run`（binfmt，不需要 FUSE）。
+> 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题，执行由启动器直接调用 AppImage（直接运行，缺库用模块的 `extraPackages` 补）。
 
 > **制作方式**：本项目由 **DeepSeek Harness** 制作，是 **vibe coding** 的产物——代码主要由 AI agent 在人类给出需求、验收结果的前提下生成，不是逐行手写。功能与交互的真实性以测试和运行结果为准，见下面的「构建与开发」。
 
@@ -28,7 +28,7 @@
 - **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`（`zsync_delta` 开启时优先增量，见上），支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
 - **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
 - **增量更新（可选，默认关闭）**：开启后更新优先用 `zsync-rs` 以本地镜像为 seed，只下载变化的 Range；工具缺失、服务器不支持或校验失败自动回退整包下载，仍做 SHA-1 校验。
-- **bwrap 沙箱**（默认关闭）：开启后应用在 bubblewrap 中运行——宿主根只读、私有 `/tmp` 与 `/etc`（宿主配置只读挂入）、可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 上自建 FHS 库环境（仿 appimage-run，不嵌套调用它），非 NixOS 直接用宿主 FHS。
+- **bwrap 沙箱**（默认关闭）：开启后应用在 bubblewrap 中运行——宿主根只读、私有 `/tmp` 与 `/etc`（宿主配置只读挂入）、可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 上缺库通过模块的 `extraPackages` 补进系统 profile（配合宿主 `ld.so.cache`）。
 - **自定义启动**：详情窗口可给单个应用加启动参数和环境变量，写进它的启动器。
 - **桌面条目编辑**：详情窗口可改名称/描述/分类，覆盖值存 `~/.config/appimage-manager/desktop/<slug>.toml`，重建条目时生效。
 - **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `cache`）；全局默认 + 每应用右键覆盖。
@@ -111,8 +111,6 @@ nix profile install github:Aohgga/appimage-manager/v0.2.0
     enable = true;
     # AppImage 缺库时在这里补：装进系统 profile，动态链接器能找到
     extraPackages = with pkgs; [ libepoxy libpulseaudio ];
-    # 仅当仍用 appimage-run 构建（.#appimage-run）时才需要这个：
-    # appimageRun.extraPackages = with pkgs; [ libepoxy ];
   };
 }
 ```
@@ -124,8 +122,6 @@ nix profile install github:Aohgga/appimage-manager/v0.2.0
 | `programs.appimage-manager.enable` | `false` | 安装包并启用模块 |
 | `programs.appimage-manager.package` | flake 的包 | 覆盖使用的包 |
 | `programs.appimage-manager.extraPackages` | `[]` | 补 AppImage 缺失依赖（加到 systemPackages） |
-| `programs.appimage-manager.appimageRun.extraPackages` | `[]` | 仅 `.#appimage-run` 构建用的 FHS 额外包 |
-| `programs.appimage-manager.appimageSupport` | `true` | 启用 `programs.appimage`（binfmt + appimage-run） |
 | `programs.appimage-manager.appimageRun.extraPackages` | `[]` | 传给 `appimage-run` 的额外包 |
 | `programs.appimage-manager.defaultApplications` | `true` | `.AppImage` 文件默认用本管理器打开 |
 
@@ -195,16 +191,16 @@ sudo ninja -C build install   # 前缀默认 /usr/local
 
 | 构建方式 | 运行器 | desktop 条目 | PATH 链接 |
 |---|---|---|---|
-| Nix / NixOS 包（默认） | `appimage-run`（NixOS 包装） | `Exec=appimage-run "…" %U` | `exec appimage-run '…' "$@"` |
+| 默认（所有发行版） | 直接运行 | `Exec="<launcher>" %U` | `exec '<image>' "$@"` |
 | 源码构建（默认） | 直接执行镜像 | `Exec="…" %U` | `exec '…' "$@"` |
 
-- **NixOS** 必须用 `appimage-run`：系统没有 FUSE/FHS，直接执行 AppImage 会失败；Nix 包默认就是它，NixOS 模块也默认开启 `programs.appimage`。
+- **NixOS**：直接运行，缺少的宿主库用模块 `extraPackages` 补进系统 profile；沙箱内会挂载宿主 `ld.so.cache`。
 - **其他发行版**直接执行：需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`。
 - 通过 Nix 在非 NixOS 上构建、但想直接执行时，可以用 flake 的 `direct` 变体：`nix profile install github:Aohgga/appimage-manager/v0.2.0#direct`，或覆盖包参数 `appimage-manager.override { appimageRunner = "direct"; }`。
 
 ### NixOS 模块默认行为
 
-`programs.appimage-manager.enable = true` 默认同时开启 `programs.appimage`（binfmt + appimage-run，即 `appimageSupport = true`），并注册 `.AppImage` 的默认打开方式，不需要另写 `programs.appimage.enable = true`。
+`programs.appimage-manager.enable = true` 会注册 `.AppImage` 的默认打开方式，不需要另写 `programs.appimage.enable = true`。
 
 ## 使用
 
@@ -306,7 +302,7 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 - **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。
 - **自定义映射**（仅沙箱，`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`）：把外部目录 bind 进沙箱，多条用 `;` 分隔，目标需在 `$HOME` 或 `/tmp` 下。
 - **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略。
-- **为什么需要启动器**：NixOS 的 `appimage-run` 会把镜像缓存到 `~/.cache/appimage-run/<hash>`，AppImage runtime 的 portable 检测看不到原目录。GUI 运行、desktop 条目、`~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`。
+- **为什么需要启动器**：隔离/沙箱/终端模式都靠启动器导出环境变量。GUI 运行、desktop 条目、`~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`。
 - **关闭/重开**：隐藏目录保留；重开直接复用。第一次在隔离目录启动会像新安装。
 - **旧结构迁移**：旧的 `<image>.config/.home/.share/.cache`（含 `.off*` 变体）会合并进隐藏目录；缓存变体删除；嵌套 `home/.config` 合并回当前生效的配置位置。
 
