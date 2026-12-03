@@ -542,6 +542,21 @@ void Application::buildSettingsUi(){
                     )
                 ),
                 settingsRow(
+                    i18n::tr("settings.notifications"), i18n::tr("settings.notifications.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.notifications,
+                                .onChange = [this](bool value) {
+                                  m_config.notifications = value;
+                                  saveConfig(m_config);
+                                },
+                            }
+                        )
+                    )
+                ),
+                settingsRow(
                     i18n::tr("settings.isolate-config"), i18n::tr("settings.isolate-config.desc"),
                     ui::row(
                         {.justify = FlexJustify::End, .width = 180.0F},

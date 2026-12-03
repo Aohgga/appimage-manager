@@ -1,5 +1,7 @@
 #include "app/application.h"
 
+#include "app/notify.h"
+
 #include <algorithm>
 #include <mutex>
 #include <string>
@@ -628,9 +630,12 @@ void Application::pollBatchJob(){
 
   if (download) {
     m_updates.clear();
-    refreshManager(
-        ok ? i18n::tr("notice.updated") + " " + std::to_string(updated) : i18n::tr("notice.update-failed") + error
-    );
+    const std::string message =
+        ok ? i18n::tr("notice.updated") + " " + std::to_string(updated) : i18n::tr("notice.update-failed") + error;
+    if (m_config.notifications) {
+      notify(i18n::tr("app.title"), message);
+    }
+    refreshManager(message);
     return;
   }
   m_updates.clear();
@@ -640,9 +645,12 @@ void Application::pollBatchJob(){
   if (m_updates.empty()) {
     refreshManager(i18n::tr("notice.up-to-date"));
   } else {
-    refreshManager(
-        i18n::tr("notice.new-version") + " " + std::to_string(m_updates.size()) + " / " + std::to_string(total)
-    );
+    const std::string message =
+        i18n::tr("notice.new-version") + " " + std::to_string(m_updates.size()) + " / " + std::to_string(total);
+    if (m_config.notifications) {
+      notify(i18n::tr("app.title"), message);
+    }
+    refreshManager(message);
   }
 }
 

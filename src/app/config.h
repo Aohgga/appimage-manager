@@ -35,6 +35,7 @@ struct AppConfig {
   std::string language; // empty = auto, "zh" / "en"
   // Portable isolation defaults: create <image>.config / <image>.home next to the
   // AppImage so the runtime keeps the app's files there instead of the real home.
+  bool notifications = true;
   bool isolateConfig = false;
   bool isolateHome = false;
 };

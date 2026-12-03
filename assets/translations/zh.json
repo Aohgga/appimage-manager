@@ -203,5 +203,8 @@
   "details.desktop-comment-placeholder": "简短描述",
   "details.desktop-categories": "分类",
   "details.desktop-categories.desc": "分号分隔的 desktop 分类",
-  "cli.desktop-usage": "用法：appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n"
+  "cli.desktop-usage": "用法：appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n",
+  "app.title": "AppImage 管理器",
+  "settings.notifications": "桌面通知",
+  "settings.notifications.desc": "检查更新或批量更新完成时发送通知"
 }

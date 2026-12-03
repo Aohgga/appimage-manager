@@ -203,5 +203,8 @@
   "details.desktop-comment-placeholder": "Short description",
   "details.desktop-categories": "Categories",
   "details.desktop-categories.desc": "Semicolon-separated desktop categories",
-  "cli.desktop-usage": "usage: appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n"
+  "cli.desktop-usage": "usage: appimage-manager set-desktop <slug> [--name N] [--comment C] [--categories G]\n",
+  "app.title": "AppImage Manager",
+  "settings.notifications": "Desktop notifications",
+  "settings.notifications.desc": "Notify when update checks or batch updates finish"
 }

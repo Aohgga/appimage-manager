@@ -49,6 +49,7 @@ app_sources = files(
   'src/app/settings_page.cpp',
   'src/app/log.cpp',
   'src/app/main_loop.cpp',
+  'src/app/notify.cpp',
   'src/app/decoration.cpp',
   'src/app/dnd.cpp',
   'src/app/updater.cpp',
