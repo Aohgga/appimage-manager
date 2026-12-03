@@ -72,7 +72,7 @@ appimage_manager = executable('appimage-manager',
   dependencies: app_deps,
   cpp_args: [
     '-DAIM_ASSETSDIR="@0@"'.format(app_assets),
-    '-DAIM_FHS_WRAPPER="@0@"'.format(get_option('fhs_wrapper')),
+    '-DAIM_FHS_ROOTFS="@0@"'.format(get_option('fhs_rootfs')),
     '-DAIM_VERSION="@0@"'.format(meson.project_version()),
   ],
   install: true,

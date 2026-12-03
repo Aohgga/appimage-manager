@@ -2,8 +2,8 @@
 
 #include "app/config.h"
 
-#ifndef AIM_FHS_WRAPPER
-#define AIM_FHS_WRAPPER ""
+#ifndef AIM_FHS_ROOTFS
+#define AIM_FHS_ROOTFS ""
 #endif
 #include "app/desktop_override.h"
 #include "app/sandbox.h"
@@ -1366,26 +1366,51 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     const std::string net_arg = sandbox.network ? std::string() : " --unshare-net";
     std::string sandbox_prefix;
     std::string image_command;
-    // Run the image directly on every distro. On NixOS missing host libraries are
-    // resolved through the system profile (extraPackages) and the host ld.so.cache.
+    const std::string fhs_rootfs = AIM_FHS_ROOTFS;
     if (sandbox.enabled) {
-      sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
-          shellQuote(root.string()) + " --tmpfs /etc" + common_mounts + net_arg + " ";
-      for (const char* host_etc : {"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
-                                    "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
-                                    "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
-                                    "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
-        sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
+      if (!fhs_rootfs.empty()) {
+        // One bwrap layer: mount our own FHS rootfs (same idea as appimage-run) and
+        // run the image inside it. No nested sandboxes.
+        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind /nix /nix --ro-bind-try /run /run"
+                         " --ro-bind-try /home /home --ro-bind-try /root /root" + common_mounts;
+        for (const auto& entry : std::filesystem::directory_iterator(fhs_rootfs)) {
+          const std::string name = entry.path().filename().string();
+          if (name == "nix-support") {
+            continue;
+          }
+          std::filesystem::path source = entry.path();
+          std::error_code entry_error;
+          if (std::filesystem::is_symlink(entry.path(), entry_error)) {
+            const auto link = std::filesystem::read_symlink(entry.path());
+            source = link.is_absolute() ? std::filesystem::path(fhs_rootfs) / link.relative_path()
+                                        : entry.path().parent_path() / link;
+          }
+          std::error_code exists_error;
+          if (!std::filesystem::exists(source, exists_error)) {
+            continue;
+          }
+          sandbox_prefix += " --ro-bind " + shellQuote(source.string()) + " " + shellQuote("/" + name);
+        }
+        for (const char* host_etc : {"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+                                      "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
+                                      "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
+                                      "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
+          sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
+        }
+        sandbox_prefix += net_arg + " ";
+      } else {
+        // Other distros have a normal FHS; a plain host-read-only sandbox is enough.
+        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
+            shellQuote(root.string()) + " --tmpfs /etc" + common_mounts + net_arg + " ";
+        for (const char* host_etc : {"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+                                      "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
+                                      "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
+                                      "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
+          sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
+        }
       }
     }
-    const std::string fhs_wrapper = AIM_FHS_WRAPPER;
-    if (!sandbox.enabled && !fhs_wrapper.empty()) {
-      // NixOS-style build: run the image inside our own FHS environment (the same
-      // idea as appimage-run, but built from this flake).
-      image_command = shellQuote(fhs_wrapper) + " " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-    } else {
-      image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-    }
+    image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
     if (sandbox.enabled) {
       // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
       // app its own copy so the real ~/.local/lib stays untouched.

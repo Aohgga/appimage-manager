@@ -33,10 +33,15 @@
       mkPackage =
         pkgs:
         let
-          fhsEnv = pkgs.buildFHSEnv {
-            name = "appimage-manager-fhs";
-            targetPkgs =
-              ps: with ps; [
+          fhsRootfs = pkgs.runCommand "appimage-manager-fhs-rootfs" { } ''
+            mkdir -p $out/usr/lib $out/usr/bin
+            ln -s /usr/lib $out/lib
+            ln -s /usr/lib $out/lib64
+            ln -s /usr/bin $out/bin
+            ln -s ${pkgs.bash}/bin/sh $out/usr/bin/sh
+            for dir in $(echo "${pkgs.lib.makeLibraryPath (
+              with pkgs;
+              [
                 glibc
                 libGL
                 libxkbcommon
@@ -53,15 +58,18 @@
                 xorg.libXcursor
                 xorg.libXi
                 xorg.libXrandr
-              ];
-          };
+              ]
+            )}" | tr ':' ' '); do
+              [ -d "$dir" ] || continue
+              for f in "$dir"/*; do
+                [ -e "$out/usr/lib/$(basename "$f")" ] || ln -s "$f" "$out/usr/lib/$(basename "$f")"
+              done
+            done
+          '';
         in
         pkgs.callPackage ./nix/package.nix {
           noctaliaSrc = noctalia;
-          # buildFHSEnv's wrapper currently fails to exec binaries on this host
-          # (ENOEXEC even for /usr/bin/bash), so keep the direct runner as the
-          # default. Pass "${fhsEnv}/bin/appimage-manager-fhs" once that is fixed.
-          fhsWrapper = "";
+          fhsRootfs = "${fhsRootfs}";
         };
 
       # The module is a factory so both the package and the module come from this

@@ -3,7 +3,7 @@
   stdenv,
   fetchFromGitHub,
   meson,
-  fhsWrapper ? "",
+  fhsRootfs ? "",
   ninja,
   pkg-config,
   wayland-scanner,
@@ -116,7 +116,7 @@ stdenv.mkDerivation {
   mesonBuildType = "release";
 
 
-  mesonFlags = lib.optional (fhsWrapper != "") "-Dfhs_wrapper=${fhsWrapper}";
+  mesonFlags = lib.optional (fhsRootfs != "") "-Dfhs_rootfs=${fhsRootfs}";
 
   doCheck = true;
   checkPhase = ''

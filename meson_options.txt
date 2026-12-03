@@ -1,3 +1,3 @@
 
-option('fhs_wrapper', type: 'string', value: '',
-  description: 'Path to an FHS wrapper (buildFHSEnv output) used on NixOS; empty runs images directly.')
+option('fhs_rootfs', type: 'string', value: '',
+  description: 'Path to a self-built FHS rootfs used by the sandbox launcher (empty = plain sandbox).')
