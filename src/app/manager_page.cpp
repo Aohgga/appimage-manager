@@ -1049,7 +1049,7 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   );
   auto frame = ui::row(
       {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm,
-       .paddingV = Style::spaceXs, .paddingH = Style::spaceLg, .fillWidth = true, .fillHeight = true},
+       .paddingV = Style::spaceXs, .paddingH = Style::spaceMd, .fillWidth = true, .fillHeight = true},
       std::move(card), std::move(button_column)
   );
   frame->setStyleRadius(Style::radiusLg);
