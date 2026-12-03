@@ -264,3 +264,16 @@
   宿主 `/etc` 无残留；关闭沙箱后 NET=up。
 - 限制：依赖 `bubblewrap`（module 已提供）；NixOS 上需要 `appimage-run` 在 PATH 中以
   发现 FHS rootfs；沙箱内 /etc 是私有 tmpfs，写入不落宿主但也不会持久化。
+
+## 23. zsync 增量更新（2026-12）
+
+- 默认关闭；`zsync_delta` + 设置→行为开关。`deltaUpdate()` 优先找 `zsync-rs`（兼容 `zsync`）
+  用 `-i <localImage> -o <temp> <zsync url>`，成功后 SHA-1 校验并复用 `replaceImage()`
+  （保留 `<image>.old`）；任何失败都回退整包下载。
+- 实测（本地 Range 服务器 + zsyncmake 生成 .zsync）：
+  - 旧/新 948 KB 镜像，更新只请求 `Range=bytes=864256-948727`（约 84 KB），输出 SHA-256 与新镜像一致。
+  - 服务器日志出现 Range 请求即证明确实增量。
+- 工具注意：nixpkgs 的 `zsync` 0.6.4 在本环境有 rename 跨设备/输出不匹配的 bug，不要用它；
+  用 zsync-rs（`-i/-o` 参数相同）。nixpkgs 当前没有 `zsync-rs` 包，module 用
+  `builtins.hasAttr "zsync-rs" pkgs` 判断，有才加入 PATH；否则功能自动回退整包。
+- 取消：增量期间 g_spawn_sync 阻塞 worker 线程，取消只在开始前生效；整包下载仍可取消。

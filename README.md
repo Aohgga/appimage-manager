@@ -25,8 +25,9 @@
 - **卸载**：AppImage 本体进回收站（可恢复），desktop 条目、图标、PATH 链接永久删除。
 - **PATH 链接**：把应用写成 `~/.local/bin/<slug>`，终端里直接运行。
 - **通知**：全部检查更新 / 批量更新完成后发送桌面通知（可在设置里关闭）。
-- **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`，支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
+- **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`（`zsync_delta` 开启时优先增量，见上），支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
 - **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
+- **增量更新（可选，默认关闭）**：开启后更新优先用 `zsync-rs` 以本地镜像为 seed，只下载变化的 Range；工具缺失、服务器不支持或校验失败自动回退整包下载，仍做 SHA-1 校验。
 - **bwrap 沙箱**（默认关闭）：开启后应用在 bubblewrap 中运行——宿主根只读、私有 `/tmp` 与 `/etc`（宿主配置只读挂入）、HOME 可写、可断网（`--unshare-net`）、`--cap-drop ALL`。NixOS 上自建 FHS 库环境（仿 appimage-run，不嵌套调用它），非 NixOS 直接用宿主 FHS。
 - **自定义启动**：详情窗口可给单个应用加启动参数和环境变量，写进它的启动器。
 - **桌面条目编辑**：详情窗口可改名称/描述/分类，覆盖值存 `~/.config/appimage-manager/desktop/<slug>.toml`，重建条目时生效。
@@ -258,6 +259,7 @@ appimage-manager --help
 | `language` | `""` | 空 = 自动，`zh` / `en` |
 | `notifications` | `true` | 批量检查/更新完成时发送桌面通知 |
 | `sandbox` | `false` | 全局默认在 bwrap 沙箱中运行 |
+| `zsync_delta` | `false` | 更新时优先增量下载（需要 zsync-rs） |
 | `sandbox_network` | `true` | 沙箱内允许网络 |
 | `isolate_config` | `false` | 新建应用默认在 AppImage 旁创建 `.config`（隔离配置） |
 | `isolate_home` | `false` | 新建应用默认同时隔离 HOME（`.home` / `.share` / `.cache`） |
