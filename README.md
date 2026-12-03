@@ -24,7 +24,7 @@
 - **右键菜单**：运行、在文件管理器中显示、创建桌面条目、检查/安装更新、添加到 PATH / 从 PATH 移除、移到回收站；紧凑行高可关。
 - **卸载**：AppImage 本体进回收站（可恢复），desktop 条目、图标、PATH 链接永久删除。
 - **PATH 链接**：把应用写成 `~/.local/bin/<slug>`，终端里直接运行。
-- **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`，支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。
+- **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`，支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
 - **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
 - **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `cache`）；全局默认 + 每应用右键覆盖。
 - **主题**：读取 Noctalia 渲染出的 `colors.toml`（`[colors]` / `[dark]` / `[light]`），没有模板时回退内置深浅配色。
@@ -213,6 +213,7 @@ appimage-manager install --url <URL> [--sha256 <hex>]
 appimage-manager uninstall <file.AppImage|slug>
 appimage-manager list [--json]
 appimage-manager export <slug> <dir>
+appimage-manager rollback <slug>
 appimage-manager update-check
 appimage-manager update [--all] [<file.AppImage|slug>]
 appimage-manager --is-installed <file.AppImage>
@@ -308,11 +309,12 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 | PATH 链接 | `~/.local/bin/<slug>` |
 | 启动器 | `$XDG_DATA_HOME/appimage-manager/launchers/<slug>` |
 | 隔离目录 | `~/Applications/.<AppImage 文件名>/`（`config` / `home` / `share` / `cache`） |
+| 上一版镜像 | `<AppImage>.old`（更新时保留，回滚时交换） |
 | 调试日志 | `$XDG_STATE_HOME/appimage-manager/debug.log` |
 
 ## 卸载语义
 
-- **AppImage 本体**：`g_file_trash` 进回收站，可恢复。
+- **AppImage 本体**：`g_file_trash` 进回收站，可恢复；`<image>.old` 一并删除。
 - **desktop 条目、hicolor 图标、启动器、`~/.local/bin/<slug>`**：永久删除，下次安装会重建。
 - **隔离目录（`.config` / `.home` 等）**：保留，里面是应用数据；需要时手动删除。
 
