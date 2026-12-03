@@ -12,7 +12,9 @@ std::filesystem::path sandboxOverridePath(const std::string& slug) {
 }
 
 SandboxState resolveSandbox(const std::string& slug, const SandboxDefaults& defaults) {
-  SandboxState state{.enabled = defaults.enabled, .network = defaults.network, .strict = defaults.strict};
+  SandboxState state{
+      .enabled = defaults.enabled, .network = defaults.network, .strict = defaults.strict, .maps = defaults.maps
+  };
   std::ifstream file(sandboxOverridePath(slug));
   for (std::string line; std::getline(file, line);) {
     const std::string trimmed = trimText(line);
@@ -31,6 +33,10 @@ SandboxState resolveSandbox(const std::string& slug, const SandboxDefaults& defa
       state.network = value == "true";
     } else if (key == "strict") {
       state.strict = value == "true";
+    } else if (key == "map") {
+      if (!value.empty()) {
+        state.maps.push_back(value);
+      }
     }
   }
   return state;
@@ -39,7 +45,8 @@ SandboxState resolveSandbox(const std::string& slug, const SandboxDefaults& defa
 bool saveSandboxOverride(const std::string& slug, const SandboxState& state, const SandboxDefaults& defaults) {
   const auto path = sandboxOverridePath(slug);
   std::error_code error;
-  if (state.enabled == defaults.enabled && state.network == defaults.network && state.strict == defaults.strict) {
+  if (state.enabled == defaults.enabled && state.network == defaults.network && state.strict == defaults.strict &&
+      state.maps == defaults.maps) {
     std::filesystem::remove(path, error);
     return true;
   }
@@ -53,6 +60,9 @@ bool saveSandboxOverride(const std::string& slug, const SandboxState& state, con
     file << "enabled = " << (state.enabled ? "true" : "false") << "\n";
     file << "network = " << (state.network ? "true" : "false") << "\n";
     file << "strict = " << (state.strict ? "true" : "false") << "\n";
+    for (const auto& map : state.maps) {
+      file << "map = " << map << "\n";
+    }
     file.close();
     if (!file) {
       std::filesystem::remove(temp, error);

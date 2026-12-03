@@ -297,6 +297,52 @@ void Application::buildDetailsUi(){
           )
       ),
       settingsRow(
+          i18n::tr("details.sandbox-maps"), i18n::tr("details.sandbox-maps.desc"),
+          ui::input(
+              {
+                  .value = m_sandboxMaps,
+                  .placeholder = i18n::tr("details.sandbox-maps.placeholder"),
+                  .width = 260.0F,
+                  .onChange = [this](const std::string& value) { m_sandboxMaps = value; },
+                  .onFocusLoss = [this, app] {
+                    auto state = resolveSandbox(
+                        app.appimagePath.stem().string(),
+                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                                        .strict = m_config.sandboxStrict}
+                    );
+                    state.maps.clear();
+                    std::size_t start = 0;
+                    while (start <= m_sandboxMaps.size()) {
+                      const auto semicolon = m_sandboxMaps.find(';', start);
+                      const auto end = semicolon == std::string::npos ? m_sandboxMaps.size() : semicolon;
+                      std::string entry = m_sandboxMaps.substr(start, end - start);
+                      // trim spaces
+                      const auto first = entry.find_first_not_of(" \t");
+                      if (first != std::string::npos) {
+                        const auto last = entry.find_last_not_of(" \t");
+                        entry = entry.substr(first, last - first + 1);
+                        if (!entry.empty()) {
+                          state.maps.push_back(entry);
+                        }
+                      }
+                      if (semicolon == std::string::npos) {
+                        break;
+                      }
+                      start = semicolon + 1;
+                    }
+                    saveSandboxOverride(
+                        app.appimagePath.stem().string(), state,
+                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                                        .strict = m_config.sandboxStrict}
+                    );
+                    m_installer.refreshLauncher(app);
+                    m_pendingRefresh = true;
+                    m_surface->requestLayout();
+                  },
+              }
+          )
+      ),
+      settingsRow(
           i18n::tr("details.path-link"), i18n::tr("details.path-link.desc"),
           ui::row(
               {.justify = FlexJustify::End, .width = 180.0F},

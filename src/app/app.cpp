@@ -7,6 +7,7 @@
 #include "app/dnd.h"
 #include "app/installer.h"
 #include "app/desktop_override.h"
+#include "app/sandbox.h"
 #include "app/launch_config.h"
 #include "app/log.h"
 #include "app/main_loop.h"
@@ -138,6 +139,18 @@ constexpr std::uint32_t kBtnLeft = 0x110;
       m_desktopName = desktop_override.name;
       m_desktopComment = desktop_override.comment;
       m_desktopCategories = desktop_override.categories;
+      const auto sandbox_state = resolveSandbox(
+          *m_detailsSlug,
+          SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                          .strict = m_config.sandboxStrict}
+      );
+      m_sandboxMaps.clear();
+      for (const auto& map : sandbox_state.maps) {
+        if (!m_sandboxMaps.empty()) {
+          m_sandboxMaps += "; ";
+        }
+        m_sandboxMaps += map;
+      }
     }
 
     if (m_path.has_value()) {

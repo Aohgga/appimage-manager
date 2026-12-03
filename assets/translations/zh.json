@@ -220,5 +220,8 @@
   "settings.sandbox-strict": "严格沙箱",
   "settings.sandbox-strict.desc": "隐藏家目录其他内容，只保留系统文件和该应用自己的目录",
   "details.sandbox-strict": "严格沙箱",
-  "details.sandbox-strict.desc": "该应用看不到家目录的其他内容"
+  "details.sandbox-strict.desc": "该应用看不到家目录的其他内容",
+  "details.sandbox-maps": "自定义映射",
+  "details.sandbox-maps.desc": "源路径[:沙箱内路径][:ro]，多条用 ; 分隔",
+  "details.sandbox-maps.placeholder": "/home/aohg/data:/data:rw"
 }

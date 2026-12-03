@@ -1404,6 +1404,37 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       const std::string real_home = g_get_home_dir();
       sandbox_prefix += " --bind " + shellQuote((root / "lib").string()) + " " +
           shellQuote((std::filesystem::path(real_home) / ".local" / "lib").string());
+      // User-defined binds: "source:target[:ro]".
+      const auto split = [](const std::string& text, char delimiter) {
+        std::vector<std::string> parts;
+        std::size_t start = 0;
+        while (true) {
+          const auto position = text.find(delimiter, start);
+          parts.push_back(text.substr(start, position == std::string::npos ? std::string::npos : position - start));
+          if (position == std::string::npos) {
+            break;
+          }
+          start = position + 1;
+        }
+        return parts;
+      };
+      for (const auto& entry : sandbox.maps) {
+        const auto parts = split(entry, ':');
+        if (parts.size() < 1 || parts.front().empty()) {
+          continue;
+        }
+        std::string source = parts.front();
+        std::string target = parts.size() >= 2 && !parts[1].empty() ? parts[1] : source;
+        const bool readonly = parts.size() >= 3 && parts[2] == "ro";
+        const auto expand_home = [&real_home](std::string& value) {
+          if (!value.empty() && value.front() == '~') {
+            value = real_home + value.substr(1);
+          }
+        };
+        expand_home(source);
+        expand_home(target);
+        sandbox_prefix += (readonly ? " --ro-bind " : " --bind ") + shellQuote(source) + " " + shellQuote(target);
+      }
     }
     sandbox_prefix += " ";
     file << "exec " << sandbox_prefix << image_command << "\n";

@@ -325,6 +325,7 @@ private:
   std::string m_desktopName;
   std::string m_desktopComment;
   std::string m_desktopCategories;
+  std::string m_sandboxMaps;
   AppConfig m_config;
   Installer m_installer;
   std::optional<AppImageInfo> m_info;

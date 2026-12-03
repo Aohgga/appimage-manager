@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace aim {
 
@@ -12,12 +13,15 @@ struct SandboxState {
   bool network = true;
   // Strict mode hides the rest of the real home from the jail.
   bool strict = false;
+  // Extra bind mounts: "source:target[:ro]" entries. Empty target means same path.
+  std::vector<std::string> maps;
 };
 
 struct SandboxDefaults {
   bool enabled = false;
   bool network = true;
   bool strict = false;
+  std::vector<std::string> maps;
 };
 
 std::filesystem::path sandboxOverridePath(const std::string& slug);

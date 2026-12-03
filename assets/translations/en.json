@@ -220,5 +220,8 @@
   "settings.sandbox-strict": "Strict sandbox",
   "settings.sandbox-strict.desc": "Hide the rest of your home; only system files and the app folder are visible",
   "details.sandbox-strict": "Strict sandbox",
-  "details.sandbox-strict.desc": "Hide the rest of your home for this app"
+  "details.sandbox-strict.desc": "Hide the rest of your home for this app",
+  "details.sandbox-maps": "Custom mounts",
+  "details.sandbox-maps.desc": "source[:target][:ro], separate entries with ;",
+  "details.sandbox-maps.placeholder": "/home/me/data:/data:rw"
 }
