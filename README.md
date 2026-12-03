@@ -1,10 +1,10 @@
 # AppImage Manager
 
-一个自绘 UI 的 AppImage 管理器：安装、替换、并存、运行、卸载、检查更新，全部在一个窗口里完成。界面用 C++23 直接绘制在 Wayland 上，视觉与交互对齐 luciole / Noctalia。
+一个自绘 UI 的 AppImage 管理器：安装、替换、并存、运行、卸载、检查更新，全部在一个窗口里完成。窗口内容由 noctalia-ui 控件库在应用内渲染（custom-drawn，不依赖 GTK/Qt 原生控件），视觉与交互对齐 luciole / Noctalia。
 
 > 这台机器上的实际使用：AppImage 放在 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题；执行交给 `appimage-run`（NixOS 的 binfmt 方案，不需要 FUSE）。
 
-![manager](docs/screenshot.png)
+![manager](docs/screenshot.jpg)
 
 ## 功能
 
