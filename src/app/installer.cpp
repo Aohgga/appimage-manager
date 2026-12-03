@@ -1470,8 +1470,19 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
           continue;
         }
         std::string source = parts.front();
-        std::string target = parts.size() >= 2 && !parts[1].empty() ? parts[1] : source;
-        const bool readonly = parts.size() >= 3 && parts[2] == "ro";
+        std::string target = source;
+        bool readonly = false;
+        if (parts.size() == 2 && !parts[1].empty()) {
+          if (parts[1] == "ro" || parts[1] == "rw") {
+            // "src:rw" / "src:ro" — the second field is the mode, not a target.
+            readonly = parts[1] == "ro";
+          } else {
+            target = parts[1];
+          }
+        } else if (parts.size() >= 3 && !parts[1].empty()) {
+          target = parts[1];
+          readonly = parts[2] == "ro";
+        }
         const auto expand_home = [&real_home](std::string& value) {
           if (value.rfind("$HOME", 0) == 0) {
             value = real_home + value.substr(5);

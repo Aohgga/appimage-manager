@@ -222,7 +222,7 @@
   "details.sandbox-strict": "Strict sandbox",
   "details.sandbox-strict.desc": "Hide the rest of your home for this app",
   "details.sandbox-maps": "Custom mounts",
-  "details.sandbox-maps.desc": "source[:target][:ro], target must be under HOME or /tmp, entries separated by ;",
+  "details.sandbox-maps.desc": "source[:target][:ro|rw]; \"source:rw\" means same path; entries separated by ;",
   "details.sandbox-maps.placeholder": "/home/me/data:$HOME/mapped:rw",
   "details.terminal-mode": "Terminal mode",
   "details.terminal-mode.desc": "Isolate the terminal config, but shells started inside it use your real config",
