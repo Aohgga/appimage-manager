@@ -367,6 +367,11 @@ constexpr std::uint32_t kBtnLeft = 0x110;
 
   void Application::rebuildUi(){
     m_layoutAnimationTarget = nullptr;
+    // Remember where the details page was scrolled before its scene is replaced.
+    if (m_detailsSlug.has_value() && m_detailsScroll != nullptr) {
+      m_detailsScrollOffset = m_detailsScroll->scrollOffset();
+      m_detailsScroll = nullptr;
+    }
     // Any open dropdown belongs to the scene being replaced.
     if (m_dropdown != nullptr && m_dropdown->isSelectDropdownOpen()) {
       m_dropdown->closeSelectDropdown();

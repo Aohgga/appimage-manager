@@ -584,6 +584,10 @@ void Application::buildDetailsUi(){
   );
   scroll->content()->setAlign(FlexAlign::Stretch);
   scroll->content()->addChild(std::move(page));
+  m_detailsScroll = scroll.get();
+  if (m_detailsScrollOffset > 0.0F) {
+    scroll->setScrollOffset(m_detailsScrollOffset);
+  }
   auto header_wrap = ui::column(
       {.paddingV = Style::spaceSm, .paddingH = Style::spaceMd, .fillWidth = true},
       std::move(header)
