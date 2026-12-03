@@ -1427,7 +1427,9 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         std::string target = parts.size() >= 2 && !parts[1].empty() ? parts[1] : source;
         const bool readonly = parts.size() >= 3 && parts[2] == "ro";
         const auto expand_home = [&real_home](std::string& value) {
-          if (!value.empty() && value.front() == '~') {
+          if (value.rfind("$HOME", 0) == 0) {
+            value = real_home + value.substr(5);
+          } else if (!value.empty() && value.front() == '~') {
             value = real_home + value.substr(1);
           }
         };
