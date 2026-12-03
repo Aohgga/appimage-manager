@@ -982,6 +982,9 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .align = FlexAlign::Center,
           .justify = FlexJustify::Center,
           .gap = Style::spaceXs,
+          .fillWidth = true,
+          .fillHeight = true,
+          .flexGrow = 1.0F,
       }
   );
   card->addChild(appIcon(app, m_config.gridIconSize));
@@ -1040,14 +1043,14 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
   auto* run_ptr = run_button.get();
   auto* trash_ptr = trash_button.get();
   auto* info_ptr = info_button.get();
-  auto button_row = ui::row(
-      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs, .fillWidth = true},
+  auto button_column = ui::column(
+      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs},
       std::move(run_button), std::move(trash_button), std::move(info_button)
   );
-  auto frame = ui::column(
-      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs,
-       .padding = Style::spaceSm, .fillWidth = true, .fillHeight = true},
-      std::move(card), std::move(button_row)
+  auto frame = ui::row(
+      {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm,
+       .paddingV = Style::spaceXs, .paddingH = Style::spaceLg, .fillWidth = true, .fillHeight = true},
+      std::move(card), std::move(button_column)
   );
   frame->setStyleRadius(Style::radiusLg);
   Flex* card_surface = frame.get();
@@ -1127,7 +1130,7 @@ std::unique_ptr<Node> Application::buildGridContent(){
   const int columns = gridColumnsFor(static_cast<float>(m_surface->width()), m_config.gridIconSize);
   m_gridColumns = columns;
   const float cell_width = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-  const float cell_height = m_config.gridIconSize + 112.0F;
+  const float cell_height = m_config.gridIconSize + 104.0F;
   auto grid = ui::column({.align = FlexAlign::Stretch, .gap = gap, .fillWidth = true});
   auto row = ui::row({.align = FlexAlign::Start, .gap = gap, .fillWidth = true});
   int used = 0;
