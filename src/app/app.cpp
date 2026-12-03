@@ -616,9 +616,17 @@ std::string Application::foldCase(std::string_view value){
     // A resize can change how many tiles fit. The grid was built for the old width, so
     // rebuild instead of leaving the right edge empty; a list keeps its layout.
     bool rebuild = m_pendingRefresh;
-    if (!rebuild && m_config.layout == 1 && !m_path.has_value() && !m_settingsView && m_surface->width() > 0 &&
-        gridColumnsFor(static_cast<float>(m_surface->width()), m_config.gridIconSize) != m_gridColumns) {
-      rebuild = true;
+    if (!rebuild && m_config.layout == 1 && !m_path.has_value() && !m_settingsView && m_surface->width() > 0) {
+      // Only re-check when the window width actually changed. Checking every frame
+      // rebuilt the grid continuously (gridColumnsFor never matched the cached count
+      // in this process), which made the whole window flicker.
+      const auto grid_width = static_cast<float>(m_surface->width());
+      if (grid_width != m_lastGridWidth) {
+        m_lastGridWidth = grid_width;
+        if (gridColumnsFor(grid_width, m_config.gridIconSize) != m_gridColumns) {
+          rebuild = true;
+        }
+      }
     }
     if (rebuild) {
       m_pendingRefresh = false;

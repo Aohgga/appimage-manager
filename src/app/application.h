@@ -427,6 +427,7 @@ private:
   VirtualListView* m_listView = nullptr;
   // The grid is built for this many columns; a resize that changes it rebuilds the list.
   int m_gridColumns = 0;
+  float m_lastGridWidth = 0.0F;
   ScrollViewState m_listScrollState{};
   std::uint32_t m_windowWidth = 0;
   std::uint32_t m_windowHeight = 0;
