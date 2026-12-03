@@ -143,3 +143,15 @@
   不变就不再重复解包。
 - 拖放接受多个 AppImage；`deliverDrop()` 轮询上限降为 100×5ms，等待中继续 flush。
 - 设置搜索会隐藏没有命中行的整张卡片；三个设置页各有独立滚动位置。
+
+## 17. 移植到其他发行版（2026-12）
+
+- 运行器在**构建期**决定，不是设置项：`meson_options.txt` 的 `appimage_runner`（默认 `direct`），
+  Nix 包传 `-Dappimage_runner=appimage-run`。`installer.cpp` 用 `AIM_USE_APPIMAGE_RUN` 宏切换三处：
+  desktop `Exec=`（`writeDesktopEntry`）、PATH 链接脚本（`addToPath`）、`Installer::launch()`。
+- 不做运行时设置的原因：desktop 条目和 PATH 链接是安装时写下的持久文件，运行期切换会在磁盘上
+  留下和当前配置不一致的旧文件。
+- 其他发行版的依赖清单与包名对照见 README「平台与依赖」；`scripts/build-native.sh` 负责检查
+  pkg-config 依赖、把 noctalia 的 `lib/` 复制进源码树、跑 meson/ninja。
+- 验证：`nix build .#`（appimage-run）与 `appimageRunner = "direct"` 的表达式构建都通过，
+  两种产物的 desktop `Exec=` 不同；direct 版二进制里没有 `appimage-run` 字符串。

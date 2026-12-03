@@ -46,9 +46,9 @@ public:
   Installer(const Installer&) = delete;
   Installer& operator=(const Installer&) = delete;
 
-  // Reads the AppImage identity from its file name. No extraction: NixOS runs
-  // AppImages through appimage-run, so the manager only has to place the file
-  // and register a desktop entry.
+  // Reads the AppImage identity from its file name. No extraction: on NixOS the
+  // image runs through appimage-run, on other distros it is executed directly, so
+  // the manager only has to place the file and register a desktop entry.
   std::optional<AppImageInfo> inspect(const std::filesystem::path& appimage, std::string& error);
 
   bool isInstalled(const std::string& slug) const;
@@ -90,13 +90,15 @@ public:
 
   InstallResult uninstall(const InstalledApp& app);
 
-  // Terminal launcher: writes ~/.local/bin/<slug>, a wrapper that runs the AppImage
-  // through appimage-run. isOnPath() only trusts files carrying our marker.
+  // Terminal launcher: writes ~/.local/bin/<slug>. The wrapper goes through
+  // appimage-run on NixOS builds and execs the image on distro builds.
+  // isOnPath() only trusts files carrying our marker.
   bool addToPath(const InstalledApp& app);
   bool removeFromPath(const InstalledApp& app);
   bool isOnPath(const InstalledApp& app) const;
 
-  // Runs an installed AppImage through appimage-run (NixOS wrapper).
+  // Starts an installed AppImage: appimage-run on NixOS builds, direct exec
+  // elsewhere (selected at build time by meson's appimage_runner option).
   bool launch(const InstalledApp& app) const;
 
   // Opens the applications directory in the user's file manager.

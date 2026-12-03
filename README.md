@@ -30,9 +30,48 @@
 ## 平台与依赖
 
 - Linux + Wayland 合成器。窗口装饰走 xdg-decoration，输入法走 text-input-v3（中文输入依赖它）；没有 X11 后端。
-- 运行安装的 AppImage 需要 `programs.appimage`（`appimage-run` + binfmt）或等价的 appimage-run 环境。
 - 解包镜像内的 desktop 条目/图标需要 `squashfs-tools`；刷新 desktop 数据库需要 `desktop-file-utils`。Nix 包已经用 wrapper 把这两个放进 PATH。
 - 目前构建 `x86_64-linux` 与 `aarch64-linux`。
+
+### 构建依赖（源码构建，非 NixOS）
+
+工具：meson ≥ 1.1、ninja、pkg-config、C++23 编译器（GCC 13+ / Clang 17+）。
+
+库（meson 用到的 pkg-config 名）：
+
+| 类别 | 依赖 |
+|---|---|
+| Wayland | `wayland-client`、`wayland-egl`、`wayland-protocols`、`wayland-scanner`（可执行文件） |
+| GL | `egl` + `glesv2`，或 `epoxy` 顶替二者 |
+| 图形/文本 | `freetype2`、`fontconfig`、`cairo`、`cairo-ft`、`pango` ≥ 1.50、`pangocairo`、`pangoft2`、`harfbuzz`、`xkbcommon` |
+| 基础 | `glib-2.0`、`gio-2.0`、`nlohmann_json`、`stb` 头文件（`stb/stb_image_resize2.h`、`stb/stb_image_write.h`） |
+| 图标解码 | `librsvg-2.0`、`libwebp`、`libwebpdemux`、`libjxl`、`libjxl_threads` |
+| 网络 | `libcurl` |
+
+发行版包名参考（包名随版本变化，缺什么按上表的 pkg-config 名补）：
+
+```bash
+# Arch
+sudo pacman -S meson ninja pkgconf wayland wayland-protocols mesa libepoxy \
+  freetype2 fontconfig cairo pango harfbuzz libxkbcommon glib2 nlohmann-json stb \
+  librsvg libwebp libjxl curl
+
+# Debian / Ubuntu
+sudo apt install meson ninja-build pkg-config g++ libwayland-dev wayland-protocols \
+  libwayland-bin libegl1-mesa-dev libgles2-mesa-dev libepoxy-dev libfreetype-dev \
+  libfontconfig-dev libcairo2-dev libpango1.0-dev libharfbuzz-dev libxkbcommon-dev \
+  libglib2.0-dev nlohmann-json3-dev libstb-dev librsvg2-dev libwebp-dev libjxl-dev \
+  libcurl4-openssl-dev
+
+# Fedora
+sudo dnf install meson ninja-build pkgconf gcc-c++ wayland-devel wayland-protocols-devel \
+  mesa-libEGL-devel mesa-libGLES-devel libepoxy-devel freetype-devel fontconfig-devel \
+  cairo-devel pango-devel harfbuzz-devel libxkbcommon-devel glib2-devel \
+  nlohmann-json-devel stb_image_resize2-devel stb_image_write-devel \
+  librsvg2-devel libwebp-devel libjxl-devel libcurl-devel
+```
+
+运行时依赖（所有发行版）：`squashfs-tools`、`desktop-file-utils`、FUSE 2（`fuse2` / `libfuse2`，只有直接运行 AppImage 时需要；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`）。
 
 ## 安装
 
@@ -117,22 +156,42 @@ nixpkgs = "nixpkgs"
 }
 ```
 
-### 手动构建（开发）
-
-UI 库来自 noctalia 的 `lib/`，需要先放进源码树：
+### 源码构建（其他发行版）
 
 ```bash
-git clone https://github.com/noctalia-dev/noctalia /tmp/noctalia
+git clone https://github.com/Aohgga/appimage-manager
+cd appimage-manager
+scripts/build-native.sh
+```
+
+脚本会检查工具与依赖、把 noctalia 的 `lib/` 复制进源码树、`meson setup --buildtype=release`、`ninja`。手动等价：
+
+```bash
+git clone --depth 1 https://github.com/noctalia-dev/noctalia /tmp/noctalia
 cp -r /tmp/noctalia/lib .
-meson setup build
+meson setup build --buildtype=release -Dappimage_runner=direct
 ninja -C build
+sudo ninja -C build install   # 前缀默认 /usr/local
 ```
 
-推荐直接用 Nix：
+构建出的 `build/bin/appimage-manager` 可以直接运行；安装后会写入 desktop 条目和图标。
 
-```bash
-nix build .# -L
-```
+### AppImage 运行器：NixOS 与其他发行版
+
+运行方式在**构建时**决定（meson 选项 `-Dappimage_runner=`），不是应用设置：
+
+| 构建方式 | 运行器 | desktop 条目 | PATH 链接 |
+|---|---|---|---|
+| Nix / NixOS 包（默认） | `appimage-run`（NixOS 包装） | `Exec=appimage-run "…" %U` | `exec appimage-run '…' "$@"` |
+| 源码构建（默认） | 直接执行镜像 | `Exec="…" %U` | `exec '…' "$@"` |
+
+- **NixOS** 必须用 `appimage-run`：系统没有 FUSE/FHS，直接执行 AppImage 会失败；Nix 包默认就是它，NixOS 模块也默认开启 `programs.appimage`。
+- **其他发行版**直接执行：需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`。
+- 通过 Nix 在非 NixOS 上构建、但想直接执行时，可以用 flake 的 `direct` 变体：`nix profile install github:Aohgga/appimage-manager#direct`，或覆盖包参数 `appimage-manager.override { appimageRunner = "direct"; }`。
+
+### NixOS 模块默认行为
+
+`programs.appimage-manager.enable = true` 默认同时开启 `programs.appimage`（binfmt + appimage-run，即 `appimageSupport = true`），并注册 `.AppImage` 的默认打开方式，不需要另写 `programs.appimage.enable = true`。
 
 ## 使用
 
@@ -227,6 +286,7 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 scripts/build.sh                 # nix build .#，输出 store 路径
 scripts/build.sh --rebuild       # 强制重编
 scripts/install-local.sh         # 构建并链接到 ~/.local（免 nixos-rebuild）
+scripts/build-native.sh          # 源码构建（检查依赖、拷 lib、meson/ninja）
 scripts/verify-ui.sh manager     # 隔离 HOME 启动 + grim 截图
 scripts/verify-ui.sh settings
 scripts/verify-ui.sh install /path/to/app.AppImage
@@ -240,7 +300,8 @@ scripts/verify-ui.sh install /path/to/app.AppImage
 - ELF `.upd_info` 只解析 64 位小端；32 位镜像会回退到 desktop 条目里的更新信息。
 - 拖放安装依赖 `text/uri-list`；Wayland 合成器需要支持 data-device 拖放。
 - 交互自动化测试有限：本地截图能覆盖启动和布局，点击类行为需要真实桌面确认。
-- 只有 CLI 与 NixOS 模块两条集成路径；没有独立的 Flatpak/Snap 打包。
+- 直接执行 AppImage 需要 FUSE 2；没有 FUSE 的发行版给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`。
+- 没有 Flatpak/Snap 包；其他发行版用源码构建或自己打包。
 
 ## 参考与致谢
 

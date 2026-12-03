@@ -67,5 +67,6 @@ scripts/verify-ui.sh manager        # 主界面
 - `nix/package.nix` — 打包（wrapper PATH 需含 `squashfs-tools desktop-file-utils`）
 - `nix/module.nix` — NixOS 模块（package、`programs.appimage`、xdg mime）
 - `flake.nix` — `packages` / `checks` / `overlays` / `nixosModules`
+- `meson_options.txt` — `appimage_runner`（`direct` / `appimage-run`，默认 `direct`）
 - `misc/colors.toml` — Noctalia 配色模板（`[colors]` / `[dark]` / `[light]`）
-- `scripts/build.sh` — flake 构建；`scripts/verify-ui.sh` — 隔离启动截图
+- `scripts/build.sh` — flake 构建；`scripts/build-native.sh` — 源码构建（非 NixOS）；`scripts/verify-ui.sh` — 隔离启动截图

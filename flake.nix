@@ -30,7 +30,10 @@
           system: f nixpkgs.legacyPackages.${system}
         );
 
-      mkPackage = pkgs: pkgs.callPackage ./nix/package.nix { noctaliaSrc = noctalia; };
+      # NixOS builds run images through appimage-run; "direct" is for Nix users on
+      # other distros who want the image executed as-is.
+      mkPackage =
+        pkgs: runner: pkgs.callPackage ./nix/package.nix { noctaliaSrc = noctalia; appimageRunner = runner; };
 
       # The module is a factory so both the package and the module come from this
       # flake: users import the module and never have to add the overlay themselves.
@@ -48,8 +51,9 @@
     in
     {
       packages = eachSystem (pkgs: {
-        default = mkPackage pkgs;
-        appimage-manager = mkPackage pkgs;
+        default = mkPackage pkgs "appimage-run";
+        appimage-manager = mkPackage pkgs "appimage-run";
+        direct = mkPackage pkgs "direct";
       });
 
       checks = eachSystem (pkgs: {
@@ -57,7 +61,7 @@
       });
 
       overlays.default = _final: prev: {
-        appimage-manager = mkPackage prev;
+        appimage-manager = mkPackage prev "appimage-run";
       };
 
       nixosModules = {

@@ -19,6 +19,12 @@
 #include <system_error>
 #include <vector>
 
+// How installed images are started: 1 = appimage-run wrapper (NixOS), 0 = execute
+// the image itself. Set by meson's appimage_runner option; distro builds use direct.
+#ifndef AIM_USE_APPIMAGE_RUN
+#define AIM_USE_APPIMAGE_RUN 0
+#endif
+
 namespace aim {
 namespace {
 
@@ -401,7 +407,12 @@ std::optional<std::filesystem::path> writeDesktopEntry(
   if (!bundled.comment.empty()) {
     desktop += "Comment=" + escapeDesktopValue(bundled.comment) + "\n";
   }
+#if AIM_USE_APPIMAGE_RUN
   desktop += "Exec=appimage-run \"" + quoteExecArgument(appimage.string()) + "\" %U\n";
+#else
+  // No wrapper on a normal distro: the image is the executable.
+  desktop += "Exec=\"" + quoteExecArgument(appimage.string()) + "\" %U\n";
+#endif
   desktop += "Icon=" + slug + "\n";
   desktop += "Terminal=false\n";
   desktop +=
@@ -907,8 +918,12 @@ bool Installer::addToPath(const InstalledApp& app) {
   if (!file) {
     return false;
   }
+#if AIM_USE_APPIMAGE_RUN
   file << "#!/bin/sh\n# " << kPathLinkMarker << "\nexec appimage-run " << shellQuote(app.appimagePath.string())
        << " \"$@\"\n";
+#else
+  file << "#!/bin/sh\n# " << kPathLinkMarker << "\nexec " << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
+#endif
   file.close();
   if (!file) {
     return false;
@@ -977,7 +992,14 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
 }
 
 bool Installer::launch(const InstalledApp& app) const {
+#if AIM_USE_APPIMAGE_RUN
   std::vector<std::string> args = {"appimage-run", app.appimagePath.string()};
+  const auto spawn_flags = static_cast<GSpawnFlags>(G_SPAWN_SEARCH_PATH);
+#else
+  std::vector<std::string> args = {app.appimagePath.string()};
+  // The image path is absolute; no PATH search needed (or wanted).
+  const auto spawn_flags = static_cast<GSpawnFlags>(G_SPAWN_DEFAULT);
+#endif
   std::vector<gchar*> argv;
   argv.reserve(args.size() + 1);
   for (auto& arg : args) {
@@ -986,7 +1008,7 @@ bool Installer::launch(const InstalledApp& app) const {
   argv.push_back(nullptr);
   GError* error = nullptr;
   const gboolean spawned =
-      g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &error);
+      g_spawn_async(nullptr, argv.data(), nullptr, spawn_flags, nullptr, nullptr, nullptr, &error);
   if (error != nullptr) {
     g_error_free(error);
     return false;

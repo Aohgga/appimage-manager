@@ -10,3 +10,6 @@ result-*
 
 # meson 的本地构建目录
 /subprojects/packagecache/
+
+# 原生构建时复制进来的 noctalia lib/
+/lib/
