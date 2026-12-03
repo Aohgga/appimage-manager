@@ -184,5 +184,10 @@
   "details.isolate-home.desc": "Private HOME; config stays in the real ~/.config",
   "details.path-link": "PATH link",
   "details.path-link.desc": "Run it from a terminal by name",
-  "menu.details": "Details"
+  "menu.details": "Details",
+  "manager.selected-suffix": " selected",
+  "manager.trash.confirm-many-prefix": "Move ",
+  "manager.trash.confirm-many-suffix": " apps to the trash?",
+  "notice.trashed-many": "Moved to trash:",
+  "error.uninstall-partial": "Could not trash:"
 }

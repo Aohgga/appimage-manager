@@ -146,6 +146,15 @@ void Application::applyFilter(){
       std::find(m_visibleSlugs.begin(), m_visibleSlugs.end(), m_selectedSlug) == m_visibleSlugs.end()) {
     m_selectedSlug.clear();
   }
+  m_multiSelection.erase(
+      std::remove_if(
+          m_multiSelection.begin(), m_multiSelection.end(),
+          [this](const std::string& slug) {
+            return std::find(m_visibleSlugs.begin(), m_visibleSlugs.end(), slug) == m_visibleSlugs.end();
+          }
+      ),
+      m_multiSelection.end()
+  );
   if (m_surface != nullptr) {
     m_surface->requestLayout();
     m_surface->requestRedraw();
@@ -161,7 +170,15 @@ const InstalledApp* Application::selectedApp() const{
   return nullptr;
 }
 
+bool Application::isSelected(const std::string& slug) const {
+  if (slug == m_selectedSlug) {
+    return true;
+  }
+  return std::find(m_multiSelection.begin(), m_multiSelection.end(), slug) != m_multiSelection.end();
+}
+
 void Application::moveSelection(int delta){
+  m_multiSelection.clear();
   if (m_visibleSlugs.empty()) {
     return;
   }
@@ -755,7 +772,7 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app){
   const std::string detail =
       app.version.empty() ? formatSize(app.size) : app.version + " · " + formatSize(app.size);
   const float row_height = std::max(48.0F, m_config.listIconSize + 16.0F);
-  const bool selected = m_selectedSlug == app.slug;
+  const bool selected = isSelected(app.slug);
   auto row = ui::row(
       {
           .align = FlexAlign::Center,
@@ -848,7 +865,7 @@ std::unique_ptr<Node> Application::appRow(const InstalledApp& app){
 }
 
 std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width, float height){
-  const bool selected = m_selectedSlug == app.slug;
+  const bool selected = isSelected(app.slug);
   auto card = ui::column(
       {
           .align = FlexAlign::Center,
@@ -1039,6 +1056,8 @@ void Application::buildManagerUi(){
     count_text = i18n::tr(m_batchJob->download ? "manager.batch-updating" : "manager.batch-checking") + " " +
         std::to_string(m_batchJob->processed.load(std::memory_order_relaxed)) + "/" +
         std::to_string(m_batchJob->total);
+  } else if (!m_multiSelection.empty()) {
+    count_text = std::to_string(m_multiSelection.size()) + i18n::tr("manager.selected-suffix");
   } else if (!m_notice.empty()) {
     count_text = m_notice;
     notice_active = true;
@@ -1156,7 +1175,7 @@ void Application::buildManagerUi(){
   );
 
   auto body = roundedBody();
-  if (m_confirmUninstall.has_value()) {
+  if (!m_confirmUninstall.empty()) {
     auto confirm = ui::row(
         {
             .align = FlexAlign::Center,
@@ -1169,7 +1188,12 @@ void Application::buildManagerUi(){
         },
         ui::label(
             {
-                .text = i18n::tr("manager.trash.confirm-prefix") + m_confirmUninstall->name + i18n::tr("manager.trash.confirm-suffix"),
+                .text = m_confirmUninstall.size() == 1
+                    ? i18n::tr("manager.trash.confirm-prefix") + m_confirmUninstall.front().name +
+                        i18n::tr("manager.trash.confirm-suffix")
+                    : i18n::tr("manager.trash.confirm-many-prefix") +
+                        std::to_string(m_confirmUninstall.size()) +
+                        i18n::tr("manager.trash.confirm-many-suffix"),
                 .fontSize = Style::fontSizeBody,
                 .color = colorSpecFromRole(ColorRole::OnSurface),
                 .maxLines = 1,
@@ -1190,11 +1214,7 @@ void Application::buildManagerUi(){
                 .text = i18n::tr("common.trash"),
                 .controlHeight = Style::controlHeightSm,
                 .variant = ButtonVariant::Destructive,
-                .onClick = [this] {
-                  if (m_confirmUninstall.has_value()) {
-                    uninstallApp(*m_confirmUninstall);
-                  }
-                },
+                .onClick = [this] { uninstallSelected(); },
             }
         )
     );
@@ -1231,6 +1251,33 @@ void Application::buildManagerUi(){
 }
 
 void Application::handleAppClick(const InstalledApp& app, std::uint32_t time){
+  const bool ctrl = (m_keyboardModifiers & KeyMod::Ctrl) != 0;
+  const bool shift = (m_keyboardModifiers & KeyMod::Shift) != 0;
+  if (ctrl) {
+    const auto found = std::find(m_multiSelection.begin(), m_multiSelection.end(), app.slug);
+    if (found != m_multiSelection.end()) {
+      m_multiSelection.erase(found);
+    } else if (app.slug == m_selectedSlug) {
+      m_selectedSlug.clear();
+    } else {
+      m_multiSelection.push_back(app.slug);
+    }
+    m_pendingRefresh = true;
+    m_surface->requestLayout();
+    return;
+  }
+  if (shift) {
+    const auto anchor = std::find(m_visibleSlugs.begin(), m_visibleSlugs.end(), m_selectedSlug);
+    const auto target = std::find(m_visibleSlugs.begin(), m_visibleSlugs.end(), app.slug);
+    if (anchor != m_visibleSlugs.end() && target != m_visibleSlugs.end()) {
+      m_multiSelection.assign(std::min(anchor, target), std::next(std::max(anchor, target)));
+    } else {
+      m_selectedSlug = app.slug;
+    }
+    m_pendingRefresh = true;
+    m_surface->requestLayout();
+    return;
+  }
   const bool double_click = m_lastClickSlug == app.slug && time - m_lastClickTime < 400;
   m_lastClickSlug = app.slug;
   m_lastClickTime = time;
@@ -1239,6 +1286,7 @@ void Application::handleAppClick(const InstalledApp& app, std::uint32_t time){
     launchApp(app);
     return;
   }
+  m_multiSelection.clear();
   m_selectedSlug = app.slug;
   m_pendingRefresh = true;
   m_surface->requestLayout();
@@ -1258,21 +1306,58 @@ void Application::openAppsDir(){
 }
 
 void Application::requestUninstall(const InstalledApp& app){
-  m_confirmUninstall = app;
+  m_confirmUninstall = {app};
   m_notice.clear();
   refreshManager();
 }
 
-void Application::cancelUninstall(){
-  m_confirmUninstall.reset();
+void Application::requestUninstallSelection(){
+  std::vector<InstalledApp> apps;
+  for (const auto& app : m_apps) {
+    if (isSelected(app.slug)) {
+      apps.push_back(app);
+    }
+  }
+  if (apps.empty()) {
+    return;
+  }
+  m_confirmUninstall = std::move(apps);
+  m_notice.clear();
   refreshManager();
 }
 
-void Application::uninstallApp(const InstalledApp& app){
-  const auto result = m_installer.uninstall(app);
-  m_confirmUninstall.reset();
-  // refreshManager() takes the notice: passing it here is what makes the result show.
-  refreshManager(result.ok ? i18n::tr("notice.trashed") + app.name : result.message);
+void Application::selectAllVisible(){
+  m_multiSelection = m_visibleSlugs;
+  m_selectedSlug.clear();
+  m_pendingRefresh = true;
+  m_surface->requestLayout();
+}
+
+void Application::cancelUninstall(){
+  m_confirmUninstall.clear();
+  refreshManager();
+}
+
+void Application::uninstallSelected(){
+  const std::size_t total = m_confirmUninstall.size();
+  std::size_t removed = 0;
+  std::string first_error;
+  for (const auto& app : m_confirmUninstall) {
+    const auto result = m_installer.uninstall(app);
+    if (result.ok) {
+      ++removed;
+    } else if (first_error.empty()) {
+      first_error = result.message;
+    }
+  }
+  m_confirmUninstall.clear();
+  m_multiSelection.clear();
+  m_selectedSlug.clear();
+  if (removed > 0 && removed == total) {
+    refreshManager(i18n::tr("notice.trashed-many") + " " + std::to_string(removed));
+  } else {
+    refreshManager(i18n::tr("error.uninstall-partial") + " " + std::to_string(total - removed) + " " + first_error);
+  }
 }
 
 void Application::launchApp(const InstalledApp& app){

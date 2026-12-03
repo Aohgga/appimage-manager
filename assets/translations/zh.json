@@ -184,5 +184,10 @@
   "details.isolate-home.desc": "独立 HOME；配置仍在真实 ~/.config",
   "details.path-link": "PATH 链接",
   "details.path-link.desc": "在终端用应用名直接运行",
-  "menu.details": "详情"
+  "menu.details": "详情",
+  "manager.selected-suffix": " 个已选中",
+  "manager.trash.confirm-many-prefix": "把 ",
+  "manager.trash.confirm-many-suffix": " 个应用移到回收站？",
+  "notice.trashed-many": "已移到回收站：",
+  "error.uninstall-partial": "未能移到回收站："
 }

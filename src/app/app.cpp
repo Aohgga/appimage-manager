@@ -879,6 +879,7 @@ std::string Application::foldCase(std::string_view value){
   }
 
   void Application::keyboardEvent(const KeyboardEvent& event){
+    m_keyboardModifiers = event.modifiers;
     if (m_contextMenu != nullptr && m_contextMenu->isOpen()) {
       m_contextMenu->onKeyboardEvent(event);
       m_surface->requestRedraw();
@@ -897,6 +898,10 @@ std::string Application::foldCase(std::string_view value){
         return;
       }
       if (!search_focused) {
+        if ((event.modifiers & KeyMod::Ctrl) != 0 && (event.sym == XKB_KEY_a || event.sym == XKB_KEY_A)) {
+          selectAllVisible();
+          return;
+        }
         if (event.sym == XKB_KEY_Down) {
           moveSelection(1);
           return;
@@ -912,6 +917,10 @@ std::string Application::foldCase(std::string_view value){
           }
         }
         if (event.sym == XKB_KEY_Delete) {
+          if (!m_multiSelection.empty()) {
+            requestUninstallSelection();
+            return;
+          }
           if (const auto* app = selectedApp(); app != nullptr) {
             requestUninstall(*app);
             return;

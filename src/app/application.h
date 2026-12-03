@@ -267,9 +267,16 @@ private:
 
   void requestUninstall(const InstalledApp& app);
 
+  // Trash every row in the multi-selection (Ctrl/Shift click, Ctrl+A).
+  void requestUninstallSelection();
+
+  void selectAllVisible();
+
   void cancelUninstall();
 
-  void uninstallApp(const InstalledApp& app);
+  void uninstallSelected();
+
+  bool isSelected(const std::string& slug) const;
 
   void buildManagerUi();
 
@@ -319,7 +326,9 @@ private:
   bool m_installed = false;
   bool m_pendingRefresh = false;
   bool m_settingsView = false;
-  std::optional<InstalledApp> m_confirmUninstall;
+  std::vector<InstalledApp> m_confirmUninstall;
+  std::vector<std::string> m_multiSelection;
+  std::uint32_t m_keyboardModifiers = 0;
   std::string m_selectedSlug;
   std::string m_lastClickSlug;
   std::uint32_t m_lastClickTime = 0;
