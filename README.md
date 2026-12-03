@@ -122,7 +122,6 @@ nix profile install github:Aohgga/appimage-manager/v0.2.0
 | `programs.appimage-manager.enable` | `false` | 安装包并启用模块 |
 | `programs.appimage-manager.package` | flake 的包 | 覆盖使用的包 |
 | `programs.appimage-manager.extraPackages` | `[]` | 补 AppImage 缺失依赖（加到 systemPackages） |
-| `programs.appimage-manager.appimageRun.extraPackages` | `[]` | 传给 `appimage-run` 的额外包 |
 | `programs.appimage-manager.defaultApplications` | `true` | `.AppImage` 文件默认用本管理器打开 |
 
 ### tack
