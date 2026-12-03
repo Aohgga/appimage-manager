@@ -48,7 +48,7 @@ public:
   Installer& operator=(const Installer&) = delete;
 
   // Reads the AppImage identity from its file name. No extraction: on NixOS the
-  // image runs through appimage-run, on other distros it is executed directly, so
+  // image is executed directly on every distro, so
   // the manager only has to place the file and register a desktop entry.
   std::optional<AppImageInfo> inspect(const std::filesystem::path& appimage, std::string& error);
 
@@ -92,13 +92,13 @@ public:
   InstallResult uninstall(const InstalledApp& app);
 
   // Terminal launcher: writes ~/.local/bin/<slug>. The wrapper goes through
-  // appimage-run on NixOS builds and execs the image on distro builds.
+  // execs the image directly on every distro.
   // isOnPath() only trusts files carrying our marker.
   bool addToPath(const InstalledApp& app);
   bool removeFromPath(const InstalledApp& app);
   bool isOnPath(const InstalledApp& app) const;
 
-  // Starts an installed AppImage: appimage-run on NixOS builds, direct exec
+  // Starts an installed AppImage: direct exec
   // elsewhere (selected at build time by meson's appimage_runner option).
   bool launch(const InstalledApp& app) const;
 
@@ -142,7 +142,7 @@ private:
   bool registerDesktop(InstalledApp& app);
 
   // Launcher script started by the GUI, the desktop entry and the PATH link. It
-  // exports the isolated XDG/HOME variables (appimage-run caches the image, so the
+  // exports the isolated XDG variables (
   // runtime's own portable detection cannot see the original directories).
   std::filesystem::path launcherPath(const std::string& slug) const;
   bool writeLauncher(const InstalledApp& app, const IsolationState& state) const;
