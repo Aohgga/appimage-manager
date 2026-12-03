@@ -81,16 +81,16 @@ sudo dnf install meson ninja-build pkgconf gcc-c++ wayland-devel wayland-protoco
 ### Flake
 
 ```bash
-nix run github:Aohgga/appimage-manager/v0.1.0
+nix run github:Aohgga/appimage-manager/v0.2.0
 # 或装进 profile
-nix profile install github:Aohgga/appimage-manager/v0.1.0
+nix profile install github:Aohgga/appimage-manager/v0.2.0
 ```
 
 ### NixOS：flake 输入
 
 ```nix
 {
-  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.1.0"
+  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.2.0"
   inputs.appimage-manager.url = "github:Aohgga/appimage-manager";
 }
 ```
@@ -191,7 +191,7 @@ sudo ninja -C build install   # 前缀默认 /usr/local
 
 - **NixOS** 必须用 `appimage-run`：系统没有 FUSE/FHS，直接执行 AppImage 会失败；Nix 包默认就是它，NixOS 模块也默认开启 `programs.appimage`。
 - **其他发行版**直接执行：需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`。
-- 通过 Nix 在非 NixOS 上构建、但想直接执行时，可以用 flake 的 `direct` 变体：`nix profile install github:Aohgga/appimage-manager/v0.1.0#direct`，或覆盖包参数 `appimage-manager.override { appimageRunner = "direct"; }`。
+- 通过 Nix 在非 NixOS 上构建、但想直接执行时，可以用 flake 的 `direct` 变体：`nix profile install github:Aohgga/appimage-manager/v0.2.0#direct`，或覆盖包参数 `appimage-manager.override { appimageRunner = "direct"; }`。
 
 ### NixOS 模块默认行为
 
