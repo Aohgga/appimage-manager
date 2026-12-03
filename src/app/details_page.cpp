@@ -401,9 +401,10 @@ void Application::buildDetailsUi(){
                   }
               )
           )
-      ),
-      ui::spacer(),
-      ui::row(
+      )
+  );
+
+  auto page_footer = ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm, .fillWidth = true},
           ui::label(
               {
@@ -468,8 +469,7 @@ void Application::buildDetailsUi(){
                   }
               )
           )
-      )
-  );
+      );
 
   auto scroll = ui::scrollView(
       {
@@ -486,7 +486,9 @@ void Application::buildDetailsUi(){
   m_root = ui::column(
       {.align = FlexAlign::Stretch, .fill = colorSpecFromRole(ColorRole::Surface, m_config.opacity),
        .fillWidth = true, .fillHeight = true, .clipChildren = true},
-      std::move(scroll)
+      std::move(scroll),
+      ui::separator({}),
+      ui::column({.padding = Style::spaceMd, .fillWidth = true}, std::move(page_footer))
   );
 }
 

@@ -1419,51 +1419,11 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       sandbox_prefix += " --bind " + shellQuote((root / "lib").string()) + " " +
           shellQuote((std::filesystem::path(real_home) / ".local" / "lib").string());
       // User-defined binds: "source:target[:ro]".
-      const auto split = [](const std::string& text, char delimiter) {
-        std::vector<std::string> parts;
-        std::size_t start = 0;
-        while (true) {
-          const auto position = text.find(delimiter, start);
-          parts.push_back(text.substr(start, position == std::string::npos ? std::string::npos : position - start));
-          if (position == std::string::npos) {
-            break;
-          }
-          start = position + 1;
-        }
-        return parts;
-      };
-      for (const auto& entry : sandbox.maps) {
-        const auto parts = split(entry, ':');
-        if (parts.size() < 1 || parts.front().empty()) {
-          continue;
-        }
-        std::string source = parts.front();
-        std::string target = source;
-        bool readonly = false;
-        if (parts.size() == 2 && !parts[1].empty()) {
-          if (parts[1] == "ro" || parts[1] == "rw") {
-            // "src:rw" / "src:ro" — the second field is the mode, not a target.
-            readonly = parts[1] == "ro";
-          } else {
-            target = parts[1];
-          }
-        } else if (parts.size() >= 3 && !parts[1].empty()) {
-          target = parts[1];
-          readonly = parts[2] == "ro";
-        }
-        const auto expand_home = [&real_home](std::string& value) {
-          if (value.rfind("$HOME", 0) == 0) {
-            value = real_home + value.substr(5);
-          } else if (!value.empty() && value.front() == '~') {
-            value = real_home + value.substr(1);
-          }
-        };
-        expand_home(source);
-        expand_home(target);
+      for (const auto& bind : parseSandboxMaps(sandbox.maps, real_home)) {
         // The target must sit on a writable mount (HOME or /tmp); the read-only root
-        // cannot grow new mount points.
-        // try-variants skip a missing source instead of failing the whole launch.
-        sandbox_prefix += (readonly ? " --ro-bind-try " : " --bind-try ") + shellQuote(source) + " " + shellQuote(target);
+        // cannot grow new mount points. try-variants skip a missing source.
+        sandbox_prefix += (bind.readonly ? " --ro-bind-try " : " --bind-try ") + shellQuote(bind.source) + " " +
+            shellQuote(bind.target);
       }
     }
     sandbox_prefix += " ";

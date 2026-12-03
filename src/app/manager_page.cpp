@@ -977,6 +977,42 @@ std::unique_ptr<Node> Application::appTile(const InstalledApp& app, float width,
           .maxLines = 1,
       }
   ));
+  card->addChild(ui::row(
+      {.align = FlexAlign::Center, .justify = FlexJustify::Center, .gap = Style::spaceXs, .fillWidth = true},
+      ui::button(
+          {
+              .glyph = "player-play",
+              .glyphSize = Style::baseGlyphSize,
+              .controlHeight = Style::controlHeightSm,
+              .variant = ButtonVariant::Ghost,
+              .tooltip = i18n::tr("menu.run"),
+              .width = Style::controlHeightSm,
+              .onClick = [this, app] { launchApp(app); },
+          }
+      ),
+      ui::button(
+          {
+              .glyph = "trash",
+              .glyphSize = Style::baseGlyphSize,
+              .controlHeight = Style::controlHeightSm,
+              .variant = ButtonVariant::Ghost,
+              .tooltip = i18n::tr("common.trash"),
+              .width = Style::controlHeightSm,
+              .onClick = [this, app] { requestUninstall(app); },
+          }
+      ),
+      ui::button(
+          {
+              .glyph = "info-circle",
+              .glyphSize = Style::baseGlyphSize,
+              .controlHeight = Style::controlHeightSm,
+              .variant = ButtonVariant::Ghost,
+              .tooltip = i18n::tr("menu.details"),
+              .width = Style::controlHeightSm,
+              .onClick = [this, app] { openDetailsWindow(app); },
+          }
+      )
+  ));
   ProgressBar* progress_bar = nullptr;
   auto area = hoverArea(std::move(card), card_surface, height, selected, width, app.slug, &progress_bar);
   m_progressBars[app.slug] = progress_bar;

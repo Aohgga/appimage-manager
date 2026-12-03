@@ -6,6 +6,55 @@
 #include <system_error>
 
 namespace aim {
+namespace {
+
+std::vector<std::string> splitString(const std::string& text, char delimiter) {
+  std::vector<std::string> parts;
+  std::size_t start = 0;
+  while (true) {
+    const auto position = text.find(delimiter, start);
+    parts.push_back(text.substr(start, position == std::string::npos ? std::string::npos : position - start));
+    if (position == std::string::npos) {
+      break;
+    }
+    start = position + 1;
+  }
+  return parts;
+}
+
+} // namespace
+
+std::vector<SandboxBind> parseSandboxMaps(const std::vector<std::string>& maps, const std::string& realHome) {
+  std::vector<SandboxBind> result;
+  for (const auto& entry : maps) {
+    const auto parts = splitString(entry, ':');
+    if (parts.empty() || parts.front().empty()) {
+      continue;
+    }
+    SandboxBind bind{.source = parts.front(), .target = parts.front(), .readonly = false};
+    if (parts.size() == 2 && !parts[1].empty()) {
+      if (parts[1] == "ro" || parts[1] == "rw") {
+        bind.readonly = parts[1] == "ro";
+      } else {
+        bind.target = parts[1];
+      }
+    } else if (parts.size() >= 3 && !parts[1].empty()) {
+      bind.target = parts[1];
+      bind.readonly = parts[2] == "ro";
+    }
+    const auto expand = [&realHome](std::string& value) {
+      if (value.rfind("$HOME", 0) == 0) {
+        value = realHome + value.substr(5);
+      } else if (!value.empty() && value.front() == '~') {
+        value = realHome + value.substr(1);
+      }
+    };
+    expand(bind.source);
+    expand(bind.target);
+    result.push_back(bind);
+  }
+  return result;
+}
 
 std::filesystem::path sandboxOverridePath(const std::string& slug) {
   return configPath().parent_path() / "sandbox" / (slug + ".toml");

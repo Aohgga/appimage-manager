@@ -24,6 +24,16 @@ struct SandboxDefaults {
   std::vector<std::string> maps;
 };
 
+// One user-defined bind mount from a "source[:target][:ro|rw]" entry.
+struct SandboxBind {
+  std::string source;
+  std::string target;
+  bool readonly = false;
+};
+
+// Parses map entries, expanding ~ and $HOME. Pure function (unit-tested).
+std::vector<SandboxBind> parseSandboxMaps(const std::vector<std::string>& maps, const std::string& realHome);
+
 std::filesystem::path sandboxOverridePath(const std::string& slug);
 SandboxState resolveSandbox(const std::string& slug, const SandboxDefaults& defaults);
 // Removes the file when the state matches the defaults.

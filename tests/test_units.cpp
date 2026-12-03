@@ -5,6 +5,7 @@
 #include "app/desktop_override.h"
 #include "app/isolation.h"
 #include "app/launch_config.h"
+#include "app/sandbox.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +68,16 @@ int main() {
     check(resolved.config && resolved.home, "isolation override applied");
     check(saveIsolationOverride("probe", defaults, defaults), "clear isolation override");
     check(!resolveIsolation("probe", defaults).config, "isolation override cleared");
+  }
+
+  {
+    const auto binds = parseSandboxMaps({"/a:/b:ro", "/c:rw", "~/d", "/e:/f", "$HOME/g:/h"}, "/home/u");
+    check(binds.size() == 5, "map count");
+    check(binds[0].source == "/a" && binds[0].target == "/b" && binds[0].readonly, "map src:dst:ro");
+    check(binds[1].source == "/c" && binds[1].target == "/c" && !binds[1].readonly, "map src:rw");
+    check(binds[2].source == "/home/u/d" && binds[2].target == "/home/u/d", "map ~ expansion");
+    check(binds[3].source == "/e" && binds[3].target == "/f" && !binds[3].readonly, "map src:dst");
+    check(binds[4].source == "/home/u/g" && binds[4].target == "/h", "map $HOME expansion");
   }
 
   std::error_code error;
