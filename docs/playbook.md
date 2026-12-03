@@ -203,3 +203,28 @@
 - 卸载时一并删除 `.old`；安装/手动替换不走更新流程，不产生 `.old`。
 - 验证：两个不同 AppRun 的探针镜像，安装 v2 后放入 v1 为 `.old`，rollback 输出 A、
   再 rollback 输出 B；无 `.old` 时报「没有可回滚的旧版本」。
+
+## 21. 列表虚拟化方案（待实现，2026-12）
+
+目标：应用多时只构建可见行；网格布局保持现状。
+
+- 使用 `lib/ui/controls/virtual_list_view.h` 的 adapter 模式：
+  `createItem()` 返回空 column，`bindItem()` 清空子节点后 `addChild(appRow(app, hovered))`，
+  `measureItem()` 返回固定行高 `max(48, listIconSize + 16)`，`itemKey()` 用 slug 的 hash，
+  `onActivate()` 不使用（点击仍由行内 StretchArea 处理）。
+- 兼容点（都会出错，必须一次处理）：
+  1. hover 必须用 `bindItem` 的 `hovered` 参数设置行背景，并移除 `appRow` 内的
+     `onEnter/onLeave`。lib 在 hover 变化时会重绑该行；保留行内回调会重建行后收不到 Enter，
+     hover 背景不再出现。
+  2. 行内 StretchArea 保留 `onClick`/`onRightClick`：双击运行、右键菜单、行内按钮仍由
+     dispatcher 分发，不要挪到 `onActivate`。
+  3. 不能用 `m_rowNodes` / `m_rowSurfaces` / `m_progressBars` 当全量注册表（行池化后指针失效）。
+     列表模式改为持有 `m_visibleApps`，过滤后 `notifyDataChanged()`；进度更新按 slug 找 index
+     后 `notifyItemChanged(index)`。网格继续用现有 map。
+  4. `applyFilter()` 列表分支只更新 `m_visibleApps`/`m_visibleSlugs` + `notifyDataChanged()`；
+     网格分支保留逐行 `setVisible`。
+  5. 选中/多选变化走现有 `m_pendingRefresh` 重建窗口；键盘 `moveSelection()` 后
+     `scrollToIndex(选中下标)`。
+  6. 空列表提示和外层 scroll viewport padding 8 放在 VirtualListView 之外，保持视觉一致。
+- 回归清单：滚动、hover、双击运行、右键菜单、行内按钮、更新进度、搜索过滤、多选高亮、
+  键盘上下、拖放安装、空状态、设置页返回。
