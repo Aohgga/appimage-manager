@@ -109,11 +109,9 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     setPalette(noctaliaPalette(m_config.scheme));
     codecs::installImageDecoder();
     m_installer.setAppsDir(m_config.installDir);
-    if (!m_path.has_value() && !m_settingsOnly) {
-      // The AppImage runtime picks the portable dirs up by name; keep them in sync
-      // with config.toml so a defaults change applies to every image.
-      m_installer.syncIsolation();
-    }
+    // Keep launchers and sandbox dirs in sync with the on-disk config no matter
+    // which window starts; a manual config edit would otherwise leave stale launchers.
+    m_installer.syncIsolation();
 
     if (m_path.has_value()) {
       std::string error;

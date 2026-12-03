@@ -435,7 +435,9 @@ void migrateLegacyPortable(const std::filesystem::path& appimage, const std::fil
 // isolation leaves an existing sandbox alone: it still holds the app's data.
 void createSandboxDirs(const std::filesystem::path& root, const IsolationState& state) {
   std::error_code error;
-  if (state.config) {
+  // HOME isolation changes what $HOME/.config resolves to, so config always lives
+  // in the dedicated dir; otherwise it nests under home/.config.
+  if (state.config || state.home) {
     std::filesystem::create_directories(root / "config", error);
   }
   if (state.home) {
@@ -443,6 +445,23 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
     std::filesystem::create_directories(root / "share", error);
     std::filesystem::create_directories(root / "cache", error);
   }
+}
+
+// Older builds with only HOME isolated let apps write into home/.config. Move that
+// content into the dedicated config dir so it matches the current layout.
+void migrateNestedConfig(const std::filesystem::path& root) {
+  const auto nested = root / "home" / ".config";
+  const auto target = root / "config";
+  std::error_code error;
+  if (!std::filesystem::exists(nested, error)) {
+    return;
+  }
+  if (!std::filesystem::exists(target, error)) {
+    std::filesystem::create_directories(root, error);
+    std::filesystem::rename(nested, target, error);
+    return;
+  }
+  mergeDirectoryInto(nested, target);
 }
 
 // Desktop entry values escape backslashes; newlines/tabs were already folded to spaces
@@ -1194,7 +1213,9 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     }
     file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
     const auto root = sandboxRoot(app.appimagePath);
-    if (state.config) {
+    if (state.config || state.home) {
+      // With HOME isolated, leaving XDG_CONFIG_HOME unset would put configs in
+      // home/.config instead of the dedicated config dir.
       file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
       file << "mkdir -p \"$XDG_CONFIG_HOME\"\n";
     }
@@ -1242,6 +1263,7 @@ void Installer::applyIsolation(const InstalledApp& app) const {
   const auto state = isolationFor(app);
   const auto root = sandboxRoot(app.appimagePath);
   migrateLegacyPortable(app.appimagePath, root);
+  migrateNestedConfig(root);
   createSandboxDirs(root, state);
 }
 
@@ -1271,6 +1293,7 @@ void Installer::syncIsolation() const {
     const auto state = resolveIsolation(entry.path().stem().string(), defaults);
     const auto root = sandboxRoot(entry.path());
     migrateLegacyPortable(entry.path(), root);
+    migrateNestedConfig(root);
     createSandboxDirs(root, state);
     InstalledApp app;
     app.appimagePath = entry.path();
