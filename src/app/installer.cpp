@@ -26,11 +26,6 @@
 #include <system_error>
 #include <vector>
 
-// How installed images are started: 1 = appimage-run wrapper (NixOS), 0 = execute
-// the image itself. Set by meson's appimage_runner option; distro builds use direct.
-#ifndef AIM_USE_APPIMAGE_RUN
-#define AIM_USE_APPIMAGE_RUN 0
-#endif
 
 namespace aim {
 namespace {
@@ -323,50 +318,6 @@ void removeFileQuietly(const std::filesystem::path& path) {
   std::filesystem::remove(path, error);
 }
 
-// NixOS has no FHS /usr/lib, so AppImages need the same FHS root that appimage-run
-// wraps around them. The path is baked into the appimage-run script; read it instead
-// of hardcoding a store path.
-std::optional<std::filesystem::path> discoverFhsRootfs() {
-  const char* path_env = std::getenv("PATH");
-  if (path_env == nullptr) {
-    return std::nullopt;
-  }
-  std::string_view remaining(path_env);
-  while (true) {
-    const auto colon = remaining.find(':');
-    const std::string dir(remaining.substr(0, colon));
-    if (!dir.empty()) {
-      const auto candidate = std::filesystem::path(dir) / "appimage-run";
-      std::error_code error;
-      if (std::filesystem::is_regular_file(candidate, error)) {
-        std::ifstream file(candidate);
-        const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        const auto marker = content.find("-appimage-run-");
-        const auto begin = marker == std::string::npos ? std::string::npos : content.rfind("/nix/store/", marker);
-        const auto end = marker == std::string::npos ? std::string::npos : content.find("-fhsenv-rootfs", marker);
-        if (begin != std::string::npos && end != std::string::npos && begin < end) {
-          const auto rootfs = content.substr(begin, end - begin + std::string("-fhsenv-rootfs").size());
-          if (std::filesystem::is_directory(rootfs, error)) {
-            return std::filesystem::path(rootfs);
-          }
-        }
-      }
-    }
-    if (colon == std::string_view::npos) {
-      break;
-    }
-    remaining.remove_prefix(colon + 1);
-  }
-  return std::nullopt;
-}
-
-bool isSymlinkEntry(const std::filesystem::directory_entry& entry) {
-  std::error_code error;
-  return std::filesystem::is_symlink(entry.symlink_status(error));
-}
-
-// Every type-2 AppImage starts with an ELF runtime; refuse to "install" arbitrary
-// files that merely end in .AppImage.
 bool isElfExecutable(const std::filesystem::path& path) {
   std::ifstream file(path, std::ios::binary);
   if (!file) {
@@ -1411,69 +1362,19 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     const std::string net_arg = sandbox.network ? std::string() : " --unshare-net";
     std::string sandbox_prefix;
     std::string image_command;
-#if AIM_USE_APPIMAGE_RUN
-    // NixOS: build an FHS-compatible jail ourselves (same idea as appimage-run), so
-    // the image can run without nesting a second bwrap.
-    if (!sandbox.enabled && launch.terminal) {
-      // Terminal mode without a sandbox: run the image directly so PATH and the rest
-      // of the environment match the session exactly (like kitty).
-      image_command = "APPIMAGE_EXTRACT_AND_RUN=1 " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-    } else if (sandbox.enabled) {
-      if (const auto fhs = discoverFhsRootfs(); fhs.has_value()) {
-        // Start from the host's read-only root (so the image and HOME stay
-        // executable/readable) and overlay the FHS library layout NixOS lacks.
-        // /etc and /usr are separate mounts on NixOS; pin them read-only explicitly
-        // (the FHS overlay below replaces /usr).
-        // /etc becomes a private tmpfs: the host config is mounted entry by entry,
-        // read-only, so writes stay inside the sandbox and the host stays untouched.
-        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
-            shellQuote(root.string()) + " --ro-bind-try /usr /usr --tmpfs /etc" + common_mounts;
-        for (const char* host_etc : {"/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
-                                      "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
-                                      "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
-          sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
-        }
-        for (const auto& entry : std::filesystem::directory_iterator(*fhs)) {
-          const std::string name = entry.path().filename().string();
-          if (name == "etc" || name == "nix-support") {
-            continue;
-          }
-          // Rootfs entries like /bin and /lib are absolute symlinks into /usr;
-          // mount the resolved directory so an existing host mount point is
-          // overwritten without needing to create a new one on the read-only root.
-          std::filesystem::path source = entry.path();
-          if (isSymlinkEntry(entry)) {
-            const auto link = std::filesystem::read_symlink(entry.path());
-            source = link.is_absolute() ? *fhs / link.relative_path() : entry.path().parent_path() / link;
-          }
-          std::error_code exists_error;
-          const std::string target = "/" + name;
-          if (!std::filesystem::exists(source, exists_error) || !std::filesystem::exists(target, exists_error)) {
-            continue;
-          }
-          sandbox_prefix += " --ro-bind " + shellQuote(source.string()) + " " + shellQuote(target);
-        }
-        sandbox_prefix += net_arg + " ";
-        image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-      } else {
-        // No appimage-run on PATH: keep the FHS wrapper inside the sandbox.
-        sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
-            shellQuote(root.string()) + " --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
-            " --ro-bind-try /nix /nix" + common_mounts + net_arg + " ";
-        image_command = "appimage-run " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-      }
-    } else {
-      image_command = "appimage-run " + shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-    }
-#else
-    // Non-NixOS has a normal FHS; a plain sandbox is enough.
+    // Run the image directly on every distro. On NixOS missing host libraries are
+    // resolved through the system profile (extraPackages) and the host ld.so.cache.
     if (sandbox.enabled) {
       sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
-          shellQuote(root.string()) + " --ro-bind-try /etc /etc --ro-bind-try /usr /usr"
-          " --ro-bind-try /nix /nix" + common_mounts + net_arg + " ";
+          shellQuote(root.string()) + " --tmpfs /etc" + common_mounts + net_arg + " ";
+      for (const char* host_etc : {"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+                                    "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
+                                    "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
+                                    "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki"}) {
+        sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
+      }
     }
     image_command = shellQuote(app.appimagePath.string()) + " " + extra + "\"$@\"";
-#endif
     if (sandbox.enabled) {
       // ~/.local/lib is hardcoded by some AppImages (ely-office); give each sandboxed
       // app its own copy so the real ~/.local/lib stays untouched.

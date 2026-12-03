@@ -60,9 +60,6 @@ app_sources += [xdg_decoration_header, xdg_decoration_code]
 app_assets = get_option('prefix') / get_option('datadir') / 'appimage-manager' / 'assets'
 
 # How installed AppImages are started is a build-time choice, not a setting:
-# the Nix package builds with appimage-run (NixOS), distro builds run the image
-# directly.
-appimage_runner_uses_wrapper = get_option('appimage_runner') == 'appimage-run'
 
 app_deps = [noctalia_ui_dep, dependency('libcurl')]
 if noctalia_ui_build_codecs
@@ -76,7 +73,6 @@ appimage_manager = executable('appimage-manager',
   cpp_args: [
     '-DAIM_ASSETSDIR="@0@"'.format(app_assets),
     '-DAIM_VERSION="@0@"'.format(meson.project_version()),
-    '-DAIM_USE_APPIMAGE_RUN=@0@'.format(appimage_runner_uses_wrapper ? '1' : '0'),
   ],
   install: true,
 )
@@ -101,7 +97,6 @@ test_units = executable('test-units',
   ),
   include_directories: [app_include],
   dependencies: [noctalia_ui_dep],
-  cpp_args: ['-DAIM_USE_APPIMAGE_RUN=0'],
   install: false,
 )
 test('units', test_units)

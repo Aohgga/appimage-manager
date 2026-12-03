@@ -42,9 +42,7 @@
   squashfs-tools,
   desktop-file-utils,
   noctaliaSrc,
-  # "appimage-run" is the NixOS wrapper (the default, and what the module expects);
   # distro users building through Nix can pass "direct" to run images themselves.
-  appimageRunner ? "appimage-run",
 }:
 
 let
@@ -116,7 +114,6 @@ stdenv.mkDerivation {
 
   mesonBuildType = "release";
 
-  mesonFlags = [ "-Dappimage_runner=${appimageRunner}" ];
 
   doCheck = true;
   checkPhase = ''

@@ -1,7 +1,0 @@
-option(
-  'appimage_runner',
-  type: 'combo',
-  choices: ['direct', 'appimage-run'],
-  value: 'direct',
-  description: 'How installed AppImages are executed. "direct" runs the image itself (needs FUSE, or APPIMAGE_EXTRACT_AND_RUN=1); "appimage-run" uses the NixOS wrapper. The Nix package selects appimage-run.',
-)
