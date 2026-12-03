@@ -529,6 +529,12 @@ bool downloadUpdate(
           std::filesystem::perms::others_exec,
       std::filesystem::perm_options::replace, filesystem_error
   );
+  // Keep the previous image as <image>.old so the details window can roll back.
+  const auto backup = std::filesystem::path(localImage.string() + ".old");
+  std::error_code backup_error;
+  std::filesystem::remove(backup, backup_error);
+  std::filesystem::rename(localImage, backup, backup_error);
+  const bool had_backup = !backup_error && std::filesystem::is_regular_file(backup, backup_error);
   std::filesystem::rename(temp, localImage, filesystem_error);
   if (filesystem_error) {
     // Cache and applications directory can live on different filesystems.
@@ -537,6 +543,10 @@ bool downloadUpdate(
     );
     std::filesystem::remove(temp, filesystem_error);
     if (filesystem_error) {
+      if (had_backup) {
+        std::error_code restore_error;
+        std::filesystem::rename(backup, localImage, restore_error);
+      }
       error = i18n::tr("error.replace-file") + filesystem_error.message();
       return false;
     }

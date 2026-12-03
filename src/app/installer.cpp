@@ -1189,6 +1189,7 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   removeFileQuietly(m_iconsDir / (slug + ".none"));
   // The hidden sandbox dir (<image>.config/.home live there) stays: it holds the app's data.
   removeFileQuietly(launcherPath(slug));
+  removeFileQuietly(std::filesystem::path(app.appimagePath.string() + ".old"));
   removeFromPath(app);
   runProcess({"update-desktop-database", m_applicationsDir.string()});
   result.ok = true;
@@ -1327,6 +1328,36 @@ void Installer::syncIsolation() const {
     app.slug = entry.path().stem().string();
     writeLauncher(app, state);
   }
+}
+
+bool Installer::canRollback(const InstalledApp& app) const {
+  std::error_code error;
+  return std::filesystem::is_regular_file(std::filesystem::path(app.appimagePath.string() + ".old"), error);
+}
+
+bool Installer::rollback(InstalledApp& app, std::string& error) {
+  error.clear();
+  const auto backup = std::filesystem::path(app.appimagePath.string() + ".old");
+  std::error_code fs_error;
+  if (!std::filesystem::is_regular_file(backup, fs_error)) {
+    error = i18n::tr("error.no-rollback");
+    return false;
+  }
+  const auto staging = std::filesystem::path(app.appimagePath.string() + ".rollback-tmp");
+  std::filesystem::rename(app.appimagePath, staging, fs_error);
+  if (fs_error) {
+    error = i18n::tr("error.replace-file") + fs_error.message();
+    return false;
+  }
+  std::filesystem::rename(backup, app.appimagePath, fs_error);
+  if (fs_error) {
+    std::error_code restore_error;
+    std::filesystem::rename(staging, app.appimagePath, restore_error);
+    error = i18n::tr("error.replace-file") + fs_error.message();
+    return false;
+  }
+  std::filesystem::rename(staging, backup, fs_error);
+  return registerDesktop(app);
 }
 
 bool Installer::exportApp(const InstalledApp& app, const std::filesystem::path& dir, std::string& error) const {

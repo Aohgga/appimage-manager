@@ -192,3 +192,14 @@
   `pollPalette()` 每秒检查该文件 mtime，改配置后应用自动重建，无需重启。
 - **验证**：隔离 HOME 下写 `umbriel/config.toml`，`corner_radius` 0 与 13 的截图在窗口四角
   边缘有像素差异；运行中改文件 2 秒内应用跟随（截图差异 1682 像素）。
+
+## 20. 版本回滚（2026-12）
+
+- 更新（`downloadUpdate`）替换镜像前，把当前文件改名为 `<image>.old`（同目录，跨盘不涉及）；
+  替换失败时恢复旧文件。
+- `Installer::rollback()` 用临时名交换 `.old` 与当前镜像，再 `registerDesktop()` 重建
+  desktop/图标；可来回切换。
+- 入口：详情窗口「回滚上一版」（`canRollback()` 为真时显示）、CLI `rollback <slug>`。
+- 卸载时一并删除 `.old`；安装/手动替换不走更新流程，不产生 `.old`。
+- 验证：两个不同 AppRun 的探针镜像，安装 v2 后放入 v1 为 `.old`，rollback 输出 A、
+  再 rollback 输出 B；无 `.old` 时报「没有可回滚的旧版本」。

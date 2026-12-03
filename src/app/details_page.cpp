@@ -202,6 +202,37 @@ void Application::buildDetailsUi(){
               {.align = FlexAlign::Center, .gap = Style::spaceSm},
               ui::button(
                   {
+                      .text = i18n::tr("details.rollback"),
+                      .glyph = "history",
+                      .glyphSize = Style::baseGlyphSize,
+                      .variant = ButtonVariant::Default,
+                      .visible = m_installer.canRollback(app),
+                      .onClick = [this] {
+                        InstalledApp target;
+                        bool found = false;
+                        for (const auto& item : m_apps) {
+                          if (item.slug == m_detailsSlug.value_or("")) {
+                            target = item;
+                            found = true;
+                            break;
+                          }
+                        }
+                        if (!found) {
+                          return;
+                        }
+                        std::string error;
+                        if (m_installer.rollback(target, error)) {
+                          m_apps = m_installer.listInstalled();
+                          m_pendingRefresh = true;
+                          m_surface->requestLayout();
+                        } else if (m_status != nullptr) {
+                          m_status->setText(error);
+                        }
+                      },
+                  }
+              ),
+              ui::button(
+                  {
                       .text = i18n::tr("common.open"),
                       .glyph = "folder-open",
                       .glyphSize = Style::baseGlyphSize,

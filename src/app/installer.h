@@ -116,6 +116,12 @@ public:
   // Opens the applications directory in the user's file manager.
   bool openAppsDir() const;
 
+  // True when the last update left a <image>.old next to the image.
+  bool canRollback(const InstalledApp& app) const;
+
+  // Swaps the image with <image>.old, restoring the previous version.
+  bool rollback(InstalledApp& app, std::string& error);
+
   // Copies the image, its desktop entry and icons into `dir` (a portable export).
   bool exportApp(const InstalledApp& app, const std::filesystem::path& dir, std::string& error) const;
 

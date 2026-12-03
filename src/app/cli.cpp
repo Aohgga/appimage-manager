@@ -93,6 +93,7 @@ void printUsage() {
       "  appimage-manager uninstall <file.AppImage|slug>\n"
       "  appimage-manager list [--json]\n"
       "  appimage-manager export <slug> <dir>\n"
+      "  appimage-manager rollback <slug>\n"
       "  appimage-manager update-check\n"
       "  appimage-manager update [--all] [<file.AppImage|slug>]\n"
       "  appimage-manager --is-installed <file.AppImage>\n"
@@ -303,6 +304,25 @@ int commandUpdate(Installer& installer, int argc, char** argv) {
   return failures == 0 ? 0 : 1;
 }
 
+int commandRollback(Installer& installer, int argc, char** argv) {
+  if (argc < 3) {
+    std::fputs(i18n::tr("cli.missing-path-slug").c_str(), stderr);
+    return 2;
+  }
+  auto app = findInstalled(installer, argv[2]);
+  if (!app.has_value()) {
+    std::fprintf(stderr, i18n::tr("cli.not-found").c_str(), argv[2]);
+    return 1;
+  }
+  std::string error;
+  if (!installer.rollback(*app, error)) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return 1;
+  }
+  std::printf("%s\n", app->appimagePath.c_str());
+  return 0;
+}
+
 int commandExport(Installer& installer, int argc, char** argv) {
   if (argc < 4) {
     std::fputs(i18n::tr("cli.export-usage").c_str(), stderr);
@@ -352,10 +372,11 @@ int runCli(int argc, char** argv) {
   const bool is_update_check = command == "update-check";
   const bool is_update = command == "update";
   const bool is_export = command == "export";
+  const bool is_rollback = command == "rollback";
   const bool is_version = command == "--version" || command == "-V";
   const bool is_help = command == "--help" || command == "-h" || command == "help";
   if (!is_version && !is_help && !is_install && !is_uninstall && !is_list && !is_is_installed && !is_update_check &&
-      !is_update && !is_export) {
+      !is_update && !is_export && !is_rollback) {
     // Not a command: the first argument is an AppImage path for the install window.
     // Return before configuring the asset roots; the GUI configures them itself and a
     // second setAssetRoots() after an asset lookup aborts the process.
@@ -393,6 +414,9 @@ int runCli(int argc, char** argv) {
   }
   if (is_export) {
     return commandExport(installer, argc, argv);
+  }
+  if (is_rollback) {
+    return commandRollback(installer, argc, argv);
   }
   if (is_list) {
     bool json = false;

@@ -189,5 +189,7 @@
   "manager.trash.confirm-many-prefix": "Move ",
   "manager.trash.confirm-many-suffix": " apps to the trash?",
   "notice.trashed-many": "Moved to trash:",
-  "error.uninstall-partial": "Could not trash:"
+  "error.uninstall-partial": "Could not trash:",
+  "details.rollback": "Roll back",
+  "error.no-rollback": "No previous version available"
 }

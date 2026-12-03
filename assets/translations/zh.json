@@ -189,5 +189,7 @@
   "manager.trash.confirm-many-prefix": "把 ",
   "manager.trash.confirm-many-suffix": " 个应用移到回收站？",
   "notice.trashed-many": "已移到回收站：",
-  "error.uninstall-partial": "未能移到回收站："
+  "error.uninstall-partial": "未能移到回收站：",
+  "details.rollback": "回滚上一版",
+  "error.no-rollback": "没有可回滚的旧版本"
 }
