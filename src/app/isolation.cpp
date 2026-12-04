@@ -10,7 +10,7 @@ namespace aim {
 
 IsolationState loadIsolationDefaults() {
   const auto config = loadConfig();
-  return IsolationState{.config = config.isolateConfig, .home = config.isolateHome};
+  return IsolationState{.config = config.isolateConfig};
 }
 
 std::filesystem::path isolationOverridePath(const std::string& slug) {
@@ -33,8 +33,6 @@ IsolationState resolveIsolation(const std::string& slug, const IsolationState& d
     const std::string value = trimText(trimmed.substr(equals + 1));
     if (key == "config") {
       state.config = value == "true";
-    } else if (key == "home") {
-      state.home = value == "true";
     }
   }
   return state;
@@ -43,7 +41,7 @@ IsolationState resolveIsolation(const std::string& slug, const IsolationState& d
 bool saveIsolationOverride(const std::string& slug, const IsolationState& state, const IsolationState& defaults) {
   const auto path = isolationOverridePath(slug);
   std::error_code error;
-  if (state.config == defaults.config && state.home == defaults.home) {
+  if (state.config == defaults.config) {
     std::filesystem::remove(path, error);
     return true;
   }
@@ -55,7 +53,6 @@ bool saveIsolationOverride(const std::string& slug, const IsolationState& state,
       return false;
     }
     file << "config = " << (state.config ? "true" : "false") << "\n";
-    file << "home = " << (state.home ? "true" : "false") << "\n";
     file.close();
     if (!file) {
       std::filesystem::remove(temp, error);

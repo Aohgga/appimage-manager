@@ -1,9 +1,12 @@
 #include "app/application.h"
 
+#include "app/isolation.h"
+
 #include "app/desktop_override.h"
 #include "app/sandbox.h"
 #include "app/launch_config.h"
 
+#include <algorithm>
 #include <sstream>
 #include <string>
 
@@ -109,6 +112,132 @@ void Application::buildDetailsUi(){
     );
   };
   const SandboxState sandbox = sandboxFor(app);
+
+  // One row per bind, so several entries are visible and editable; a new one is
+  // added when the draft input loses focus.
+  const auto save_maps = [this, app, sandboxFor](std::vector<std::string> maps) {
+    auto state = sandboxFor(app);
+    state.maps = std::move(maps);
+    saveSandboxOverride(
+        app.appimagePath.stem().string(), state,
+        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
+    );
+    m_installer.refreshLauncher(app);
+    m_pendingRefresh = true;
+    m_surface->requestLayout();
+  };
+  auto sandbox_map_rows = ui::column(
+      {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .fillWidth = true}
+  );
+  for (const auto& map : sandbox.maps) {
+    sandbox_map_rows->addChild(settingsRow(
+        map, "",
+        ui::button(
+            {
+                .text = i18n::tr("details.sandbox-maps.remove"),
+                .onClick = [this, app, map, save_maps, sandboxFor] {
+                  auto maps = sandboxFor(app).maps;
+                  maps.erase(std::remove(maps.begin(), maps.end(), map), maps.end());
+                  save_maps(maps);
+                },
+            }
+        )
+    ));
+  }
+  const auto save_links = [this, app, sandboxFor](std::vector<std::string> links) {
+    auto state = sandboxFor(app);
+    state.links = std::move(links);
+    saveSandboxOverride(
+        app.appimagePath.stem().string(), state,
+        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
+                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
+    );
+    m_installer.refreshLauncher(app);
+    m_pendingRefresh = true;
+    m_surface->requestLayout();
+  };
+  auto sandbox_link_rows = ui::column(
+      {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .fillWidth = true}
+  );
+  for (const auto& link : sandbox.links) {
+    sandbox_link_rows->addChild(settingsRow(
+        link, "",
+        ui::button(
+            {
+                .text = i18n::tr("details.sandbox-links.remove"),
+                .onClick = [this, app, link, save_links, sandboxFor] {
+                  auto links = sandboxFor(app).links;
+                  links.erase(std::remove(links.begin(), links.end(), link), links.end());
+                  save_links(links);
+                },
+            }
+        )
+    ));
+  }
+  const auto add_link_draft = [this, app, save_links, sandboxFor] {
+    if (m_sandboxLinkDraft.empty()) {
+      return;
+    }
+    auto links = sandboxFor(app).links;
+    links.push_back(m_sandboxLinkDraft);
+    m_sandboxLinkDraft.clear();
+    save_links(links);
+  };
+  sandbox_link_rows->addChild(settingsRow(
+      i18n::tr("details.sandbox-links.add"), i18n::tr("details.sandbox-links.example"),
+      ui::row(
+          {.justify = FlexJustify::End, .gap = Style::spaceSm, .width = 480.0F},
+          ui::input(
+              {
+                  .value = m_sandboxLinkDraft,
+                  .placeholder = i18n::tr("details.sandbox-links.placeholder"),
+                  .width = 380.0F,
+                  .onChange = [this](const std::string& value) { m_sandboxLinkDraft = value; },
+                  .onSubmit = [add_link_draft](const std::string&) { add_link_draft(); },
+                  .onFocusLoss = [add_link_draft] { add_link_draft(); },
+              }
+          ),
+          ui::button(
+              {
+                  .text = i18n::tr("details.sandbox-add"),
+                  .onClick = [add_link_draft] { add_link_draft(); },
+              }
+          )
+      )
+  ));
+
+  const auto add_map_draft = [this, app, save_maps, sandboxFor] {
+    if (m_sandboxMapDraft.empty()) {
+      return;
+    }
+    auto maps = sandboxFor(app).maps;
+    maps.push_back(m_sandboxMapDraft);
+    m_sandboxMapDraft.clear();
+    save_maps(maps);
+  };
+  sandbox_map_rows->addChild(settingsRow(
+      i18n::tr("details.sandbox-maps.add"), i18n::tr("details.sandbox-maps.example"),
+      ui::row(
+          {.justify = FlexJustify::End, .gap = Style::spaceSm, .width = 480.0F},
+          ui::input(
+              {
+                  .value = m_sandboxMapDraft,
+                  .placeholder = i18n::tr("details.sandbox-maps.placeholder"),
+                  .width = 380.0F,
+                  .onChange = [this](const std::string& value) { m_sandboxMapDraft = value; },
+                  .onSubmit = [add_map_draft](const std::string&) { add_map_draft(); },
+                  .onFocusLoss = [add_map_draft] { add_map_draft(); },
+              }
+          ),
+          ui::button(
+              {
+                  .text = i18n::tr("details.sandbox-add"),
+                  .onClick = [add_map_draft] { add_map_draft(); },
+              }
+          )
+      )
+  ));
 
   const auto detail_row = [](const std::string& key, const std::string& value) {
     return ui::row(
@@ -267,25 +396,6 @@ void Application::buildDetailsUi(){
           )
       ),
       settingsRow(
-          i18n::tr("details.terminal-mode"), i18n::tr("details.terminal-mode.desc"),
-          ui::row(
-              {.justify = FlexJustify::End, .width = 180.0F},
-              ui::toggle(
-                  {
-                      .checked = launch_config.terminal,
-                      .onChange = [this, app](bool value) {
-                        auto config = loadLaunchConfig(app.appimagePath.stem().string());
-                        config.terminal = value;
-                        saveLaunchConfig(app.appimagePath.stem().string(), config);
-                        m_installer.refreshLauncher(app);
-                        m_pendingRefresh = true;
-                        m_surface->requestLayout();
-                      },
-                  }
-              )
-          )
-      ),
-      settingsRow(
           i18n::tr("details.reset-desktop"), i18n::tr("details.reset-desktop.desc"),
           ui::button(
               {
@@ -350,6 +460,25 @@ void Application::buildDetailsUi(){
           )
       ),
       settingsRow(
+          i18n::tr("details.terminal-mode"), i18n::tr("details.terminal-mode.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = launch_config.terminal,
+                      .onChange = [this, app](bool value) {
+                        auto config = loadLaunchConfig(app.appimagePath.stem().string());
+                        config.terminal = value;
+                        saveLaunchConfig(app.appimagePath.stem().string(), config);
+                        m_installer.refreshLauncher(app);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      settingsRow(
           i18n::tr("details.sandbox"), i18n::tr("details.sandbox.desc"),
           ui::row(
               {.justify = FlexJustify::End, .width = 180.0F},
@@ -393,97 +522,8 @@ void Application::buildDetailsUi(){
               )
           )
       ),
-      settingsRow(
-          i18n::tr("details.sandbox-maps"), i18n::tr("details.sandbox-maps.desc"),
-          ui::input(
-              {
-                  .value = m_sandboxMaps,
-                  .placeholder = i18n::tr("details.sandbox-maps.placeholder"),
-                  .width = 260.0F,
-                  .onChange = [this](const std::string& value) { m_sandboxMaps = value; },
-                  .onFocusLoss = [this, app] {
-                    auto state = resolveSandbox(
-                        app.appimagePath.stem().string(),
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
-                    );
-                    state.maps.clear();
-                    std::size_t start = 0;
-                    while (start <= m_sandboxMaps.size()) {
-                      const auto semicolon = m_sandboxMaps.find(';', start);
-                      const auto end = semicolon == std::string::npos ? m_sandboxMaps.size() : semicolon;
-                      std::string entry = m_sandboxMaps.substr(start, end - start);
-                      // trim spaces
-                      const auto first = entry.find_first_not_of(" \t");
-                      if (first != std::string::npos) {
-                        const auto last = entry.find_last_not_of(" \t");
-                        entry = entry.substr(first, last - first + 1);
-                        if (!entry.empty()) {
-                          state.maps.push_back(entry);
-                        }
-                      }
-                      if (semicolon == std::string::npos) {
-                        break;
-                      }
-                      start = semicolon + 1;
-                    }
-                    saveSandboxOverride(
-                        app.appimagePath.stem().string(), state,
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
-                    );
-                    m_installer.refreshLauncher(app);
-                    m_pendingRefresh = true;
-                    m_surface->requestLayout();
-                  },
-              }
-          )
-      ),
-      settingsRow(
-          i18n::tr("details.sandbox-links"), i18n::tr("details.sandbox-links.desc"),
-          ui::input(
-              {
-                  .value = m_sandboxLinks,
-                  .placeholder = i18n::tr("details.sandbox-links.placeholder"),
-                  .width = 260.0F,
-                  .onChange = [this](const std::string& value) { m_sandboxLinks = value; },
-                  .onFocusLoss = [this, app] {
-                    auto state = resolveSandbox(
-                        app.appimagePath.stem().string(),
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
-                    );
-                    state.links.clear();
-                    std::size_t start = 0;
-                    while (start <= m_sandboxLinks.size()) {
-                      const auto semicolon = m_sandboxLinks.find(';', start);
-                      const auto end = semicolon == std::string::npos ? m_sandboxLinks.size() : semicolon;
-                      std::string entry = m_sandboxLinks.substr(start, end - start);
-                      const auto first = entry.find_first_not_of(" \t");
-                      if (first != std::string::npos) {
-                        const auto last = entry.find_last_not_of(" \t");
-                        entry = entry.substr(first, last - first + 1);
-                        if (!entry.empty()) {
-                          state.links.push_back(entry);
-                        }
-                      }
-                      if (semicolon == std::string::npos) {
-                        break;
-                      }
-                      start = semicolon + 1;
-                    }
-                    saveSandboxOverride(
-                        app.appimagePath.stem().string(), state,
-                        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
-                    );
-                    m_installer.refreshLauncher(app);
-                    m_pendingRefresh = true;
-                    m_surface->requestLayout();
-                  },
-              }
-          )
-      ),
+      std::move(sandbox_map_rows),
+      std::move(sandbox_link_rows),
       settingsRow(
           i18n::tr("details.path-link"), i18n::tr("details.path-link.desc"),
           ui::row(
@@ -585,8 +625,10 @@ void Application::buildDetailsUi(){
   scroll->content()->setAlign(FlexAlign::Stretch);
   scroll->content()->addChild(std::move(page));
   m_detailsScroll = scroll.get();
+  // The scroll view has not been laid out yet, so setScrollOffset() would clamp to 0.
+  // prepareFrame() restores it right after arrange().
   if (m_detailsScrollOffset > 0.0F) {
-    scroll->setScrollOffset(m_detailsScrollOffset);
+    m_pendingDetailsScrollRestore = m_detailsScrollOffset;
   }
   auto header_wrap = ui::column(
       {.paddingV = Style::spaceSm, .paddingH = Style::spaceMd, .fillWidth = true},

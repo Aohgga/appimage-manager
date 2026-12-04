@@ -328,8 +328,8 @@ private:
   std::string m_desktopName;
   std::string m_desktopComment;
   std::string m_desktopCategories;
-  std::string m_sandboxMaps;
-  std::string m_sandboxLinks;
+  std::string m_sandboxMapDraft;
+  std::string m_sandboxLinkDraft;
   std::optional<std::string> m_hoveredButtonSlug;
   AppConfig m_config;
   Installer m_installer;
@@ -350,6 +350,7 @@ private:
   int m_settingsPage = 0;
   std::uint32_t m_lastStripPress = 0;
   std::string m_installDirEdit;
+  std::string m_systemdSliceEdit;
   RenderContext* m_renderer = nullptr;
   std::unique_ptr<AnimationManager> m_animations;
   DecorationManager m_decoration;
@@ -432,6 +433,8 @@ private:
   float m_lastGridWidth = 0.0F;
   ScrollView* m_detailsScroll = nullptr;
   float m_detailsScrollOffset = 0.0F;
+  // Restored after the first arrange pass; setting it before layout clamps to 0.
+  float m_pendingDetailsScrollRestore = -1.0F;
   ScrollViewState m_listScrollState{};
   std::uint32_t m_windowWidth = 0;
   std::uint32_t m_windowHeight = 0;

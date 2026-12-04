@@ -148,6 +148,10 @@ private:
   bool writeLauncher(const InstalledApp& app, const IsolationState& state) const;
   bool writeLauncher(const InstalledApp& app) const;
 
+  // Stable symlink to the FHS env compiled into this binary (~/.local/share/...).
+  std::filesystem::path fhsRootfsLink() const;
+  bool ensureFhsRootfsLink() const;
+
   std::filesystem::path m_appsDir;
   std::filesystem::path m_applicationsDir;
   std::filesystem::path m_iconsDir;

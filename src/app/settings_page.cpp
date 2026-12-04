@@ -139,6 +139,9 @@ void Application::buildSettingsUi(){
   if (m_installDirEdit.empty()) {
     m_installDirEdit = m_config.installDir;
   }
+  if (m_systemdSliceEdit.empty()) {
+    m_systemdSliceEdit = m_config.systemdSlice;
+  }
 
   auto nav = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceSm, .width = 192.0F});
   nav->addChild(ui::input(
@@ -658,6 +661,42 @@ void Application::buildSettingsUi(){
                                 },
                             }
                         )
+                    )
+                ),
+                settingsRow(
+                    i18n::tr("settings.systemd"), i18n::tr("settings.systemd.desc"),
+                    ui::row(
+                        {.justify = FlexJustify::End, .width = 180.0F},
+                        ui::toggle(
+                            {
+                                .checked = m_config.systemd,
+                                .onChange = [this](bool value) {
+                                  m_config.systemd = value;
+                                  saveConfig(m_config);
+                                  m_installer.syncIsolation();
+                                  m_pendingRefresh = true;
+                                  m_surface->requestLayout();
+                                },
+                            }
+                        )
+                    )
+                ),
+                settingsRow(
+                    i18n::tr("settings.systemd-slice"), i18n::tr("settings.systemd-slice.desc"),
+                    ui::input(
+                        {
+                            .value = m_systemdSliceEdit,
+                            .placeholder = "app-graphical.slice",
+                            .width = 320.0F,
+                            .onChange = [this](const std::string& value) { m_systemdSliceEdit = value; },
+                            .onFocusLoss = [this] {
+                              m_config.systemdSlice = normalizeSystemdSlice(m_systemdSliceEdit);
+                              m_systemdSliceEdit = m_config.systemdSlice;
+                              saveConfig(m_config);
+                              m_installer.syncIsolation();
+                              m_pendingRefresh = true;
+                            },
+                        }
                     )
                 )
             )

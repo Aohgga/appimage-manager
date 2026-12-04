@@ -6,6 +6,7 @@
 #include "app/deferred_call_poll_source.h"
 #include "app/dnd.h"
 #include "app/installer.h"
+#include "app/text_clipboard.h"
 #include "app/desktop_override.h"
 #include "app/sandbox.h"
 #include "app/launch_config.h"
@@ -112,6 +113,9 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     MotionService::instance().setEnabled(!m_config.reduceAnimations);
     setPalette(noctaliaPalette(m_config.scheme));
     codecs::installImageDecoder();
+    // Text fields paste/copy through wl-clipboard; without it they simply stay local.
+    static ShellTextClipboard clipboard;
+    Input::setTextClipboard(&clipboard);
     m_installer.setAppsDir(m_config.installDir);
     // Keep launchers and sandbox dirs in sync with the on-disk config no matter
     // which window starts; a manual config edit would otherwise leave stale launchers.
@@ -144,20 +148,6 @@ constexpr std::uint32_t kBtnLeft = 0x110;
           SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
                           .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
       );
-      m_sandboxMaps.clear();
-      for (const auto& map : sandbox_state.maps) {
-        if (!m_sandboxMaps.empty()) {
-          m_sandboxMaps += "; ";
-        }
-        m_sandboxMaps += map;
-      }
-      m_sandboxLinks.clear();
-      for (const auto& link : sandbox_state.links) {
-        if (!m_sandboxLinks.empty()) {
-          m_sandboxLinks += "; ";
-        }
-        m_sandboxLinks += link;
-      }
     }
 
     if (m_path.has_value()) {
@@ -641,6 +631,14 @@ std::string Application::foldCase(std::string_view value){
     m_root->arrange(
         renderer, {0.0F, 0.0F, static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height())}
     );
+    // Only now is the scroll view laid out, so a restored offset sticks instead of
+    // clamping to zero and jumping back to the top after every settings change.
+    if (m_pendingDetailsScrollRestore >= 0.0F) {
+      if (m_detailsScroll != nullptr) {
+        m_detailsScroll->setScrollOffset(m_pendingDetailsScrollRestore);
+      }
+      m_pendingDetailsScrollRestore = -1.0F;
+    }
     // Layout switch: fade and lift the list like luciole reveals file tiles.
     if (m_layoutAnimationTarget != nullptr) {
       if (auto* animations = m_layoutAnimationTarget->animationManager(); animations != nullptr) {

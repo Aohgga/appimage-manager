@@ -3,6 +3,7 @@
 #include <glib.h>
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <map>
 #include <string>
@@ -119,6 +120,21 @@ std::string trimText(std::string_view text) {
   }
   const auto end = text.find_last_not_of(" \t\r");
   return std::string(text.substr(start, end - start + 1));
+}
+
+std::string normalizeSystemdSlice(std::string_view value) {
+  static constexpr std::string_view kDefault = "app-graphical.slice";
+  static constexpr std::string_view kSuffix = ".slice";
+  std::string clean;
+  for (const char ch : value) {
+    if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-') {
+      clean += ch;
+    }
+  }
+  if (clean.size() <= kSuffix.size() || clean.compare(clean.size() - kSuffix.size(), kSuffix.size(), kSuffix) != 0) {
+    return std::string(kDefault);
+  }
+  return clean;
 }
 
 std::filesystem::path configPath() {
@@ -310,10 +326,12 @@ AppConfig loadConfig() {
       config.shareFonts = value == "true";
     } else if (key == "sandbox_network") {
       config.sandboxNetwork = value == "true";
+    } else if (key == "systemd") {
+      config.systemd = value == "true";
+    } else if (key == "systemd_slice") {
+      config.systemdSlice = value;
     } else if (key == "isolate_config") {
       config.isolateConfig = value == "true";
-    } else if (key == "isolate_home") {
-      config.isolateHome = value == "true";
     } else if (key == "decoration") {
       // Older configs stored 0 auto / 1 server / 2 client.
       config.useSSD = std::atoi(value.c_str()) != 2;
@@ -378,8 +396,9 @@ void saveConfig(const AppConfig& config) {
   file << "sandbox_strict = " << (config.sandboxStrict ? "true" : "false") << "\n";
   file << "share_fonts = " << (config.shareFonts ? "true" : "false") << "\n";
   file << "sandbox_network = " << (config.sandboxNetwork ? "true" : "false") << "\n";
+  file << "systemd = " << (config.systemd ? "true" : "false") << "\n";
+  file << "systemd_slice = \"" << tomlEscape(config.systemdSlice) << "\"\n";
   file << "isolate_config = " << (config.isolateConfig ? "true" : "false") << "\n";
-  file << "isolate_home = " << (config.isolateHome ? "true" : "false") << "\n";
   file.close();
   if (!file) {
     std::filesystem::remove(temp, error);

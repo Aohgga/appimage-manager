@@ -2,7 +2,7 @@
 
 一个基于 [noctalia-ui](https://github.com/noctalia-dev/noctalia) 的 AppImage 管理器：安装、替换、并存、运行、卸载、检查更新，全部在一个窗口里完成。窗口内容由 noctalia-ui 的控件在应用内渲染——自绘 UI，不依赖 GTK/Qt 原生控件，所以外观完全跟随 Noctalia 的配色，而不是系统主题。
 
-> 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题；执行由启动器完成，默认在 bwrap 沙箱里跑（包自带 FHS 库环境），沙箱缺库加到 flake 的 `fhsRootfs` 列表，非沙箱运行才用模块的 `extraPackages` 补。
+> 在 NixOS 上的用法：AppImage 放进 `~/Applications`，desktop 条目写进 `~/.local/share/applications`，图标导出到 hicolor 主题；执行由启动器完成，默认在 bwrap 沙箱里跑，沙箱自带与 `appimage-run` 一致的 FHS 库环境，还缺的库用模块的 `extraPackages` 补——它同时作用于沙箱和直接执行。
 
 > **制作方式**：本项目由 **DeepSeek Harness** 制作，是 **vibe coding** 的产物——代码主要由 AI agent 在人类给出需求、验收结果的前提下生成，不是逐行手写。功能与交互的真实性以测试和运行结果为准，见下面的「构建与开发」。
 
@@ -26,9 +26,9 @@
 - **PATH 链接**：把应用写成 `~/.local/bin/<slug>`，终端里直接运行。
 - **通知**：全部检查更新 / 批量更新完成后发送桌面通知（可在设置里关闭）。
 - **更新**：读取 ELF `.upd_info` 或 desktop 里的 `X-AppImage-UpdateInformation`（`zsync_delta` 开启时优先增量，见上），支持 `zsync|` 与 `gh-releases-zsync|`；下载后校验 SHA-1 再替换，同时刷新 desktop 条目和图标；支持单应用和「全部检查更新 / 安装全部更新」。更新前把旧镜像保留为 `<image>.old`，详情页「回滚上一版」或 CLI `rollback` 可换回。
-- **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录等。
+- **设置窗口**：独立进程，主窗口每秒跟随 `config.toml` 热重载；字体、字号缩放、圆角、透明度、配色、动画、窗口按钮、安装目录、沙箱与 systemd 启动方式等。
 - **增量更新（可选，默认关闭）**：开启后更新优先用 `zsync-rs` 以本地镜像为 seed，只下载变化的 Range；工具缺失、服务器不支持或校验失败自动回退整包下载，仍做 SHA-1 校验。
-- **bwrap 沙箱**（默认开启）：应用在 bubblewrap 中运行——`/nix`、`/run`、`/home`（`$HOME` 本身可写）、`/root` 只读挂入，私有 `/tmp` 与 `/etc`（宿主配置只读挂入），可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 包自带 FHS rootfs（`/usr/lib` 等，构建时 `-Dfhs_rootfs=` 传入），沙箱缺库加进 `flake.nix` 的 `fhsRootfs` 列表；只有非沙箱运行才靠模块的 `extraPackages` 补系统 profile。
+- **bwrap 沙箱**（默认开启）：应用在 bubblewrap 中运行——`/nix`、`/run`、`/home`（`$HOME` 本身可写）、`/root` 只读挂入，私有 `/tmp` 与 `/etc`（宿主配置只读挂入），可断网（`--unshare-net`）、`--cap-drop ALL`；**强制每个应用使用独立的隐藏配置/数据目录**（隔离开关即使关闭也会被忽略），该隐藏目录在沙箱内可读写；沙箱内强制 `APPIMAGE_EXTRACT_AND_RUN=1` 避免 FUSE 挂载失败。NixOS 包自带 FHS rootfs（构建时 `-Dfhs_rootfs=` 传入），内容对齐 `appimage-run`：buildFHSEnv 的基础包 + `appimageTools.defaultFhsEnvArgs`，`/usr/lib`、`/usr/bin`（coreutils、zenity、xdg-open…）、`/usr/share`（icons、mime、编译好的 gsettings schema）都有；启动器把它的 `/usr` 挂进去，并按 buildFHSEnv 的 profile 设 `PATH`、`XDG_DATA_DIRS`（`/run/opengl-driver/share`，Vulkan ICD 靠它），systemd 模式下应用作为 `app-<desktop>-<app>-<pid>.scope` 启动（默认 `app-graphical.slice`），由 systemd 管理生命周期，沙箱不再用 pid 命名空间（btop 能看到宿主进程）；没有 systemd 时回退到 `--unshare-pid` 直连 bwrap。沙箱里仍缺的库用模块 `extraPackages` 补，模块把它导出成 `AIM_EXTRA_LIBS`，启动器追加进沙箱的 `LD_LIBRARY_PATH`（直接执行时同样生效）。
 - **自定义启动**：详情窗口可给单个应用加启动参数和环境变量，写进它的启动器。
 - **桌面条目编辑**：详情窗口可改名称/描述/分类，覆盖值存 `~/.config/appimage-manager/desktop/<slug>.toml`，重建条目时生效。
 - **配置隔离（portable）**：可选把配置和 HOME 收进每个应用一个隐藏目录 `~/Applications/.<AppImage 文件>/`（内含 `config` / `home` / `share` / `state` / `cache`）；全局默认 + 每应用右键覆盖。
@@ -86,16 +86,16 @@ sudo dnf install meson ninja-build pkgconf gcc-c++ wayland-devel wayland-protoco
 ### Flake
 
 ```bash
-nix run github:Aohgga/appimage-manager/v0.3.2
+nix run github:Aohgga/appimage-manager/v0.4.0
 # 或装进 profile
-nix profile install github:Aohgga/appimage-manager/v0.3.2
+nix profile install github:Aohgga/appimage-manager/v0.4.0
 ```
 
 ### NixOS：flake 输入
 
 ```nix
 {
-  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.3.2"
+  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.4.0"
   inputs.appimage-manager.url = "github:Aohgga/appimage-manager";
 }
 ```
@@ -109,7 +109,7 @@ nix profile install github:Aohgga/appimage-manager/v0.3.2
 
   programs.appimage-manager = {
     enable = true;
-    # 非沙箱运行（sandbox = false）缺库时在这里补：装进系统 profile，动态链接器能找到
+    # 缺库在这里补：lib 目录经 AIM_EXTRA_LIBS 进沙箱，也装进系统 profile 给直接执行用
     extraPackages = with pkgs; [ libepoxy libpulseaudio ];
   };
 }
@@ -121,7 +121,7 @@ nix profile install github:Aohgga/appimage-manager/v0.3.2
 |---|---|---|
 | `programs.appimage-manager.enable` | `false` | 安装包并启用模块 |
 | `programs.appimage-manager.package` | flake 的包 | 覆盖使用的包 |
-| `programs.appimage-manager.extraPackages` | `[]` | 补 AppImage 缺失依赖（加到 systemPackages） |
+| `programs.appimage-manager.extraPackages` | `[]` | 补 AppImage 缺失依赖（`lib` 目录进沙箱，包本身也加到 systemPackages） |
 | `programs.appimage-manager.defaultApplications` | `true` | `.AppImage` 文件默认用本管理器打开 |
 
 ### tack
@@ -190,10 +190,10 @@ sudo ninja -C build install   # 前缀默认 /usr/local
 
 | 方式 | 命令 | 说明 |
 |---|---|---|
-| 沙箱（默认） | `bwrap … --bind $HOME $HOME <image>` | 宿主只读挂入、隐藏配置目录、强制 `APPIMAGE_EXTRACT_AND_RUN=1`；FHS rootfs 的 `/usr/lib` 通过 `--setenv LD_LIBRARY_PATH=/usr/lib:/usr/lib64` 暴露；需要 `bubblewrap`（NixOS 模块已经装） |
-| 直接执行 | `exec <image> "$@"` | 需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1` |
+| 沙箱（默认） | `systemd-run --user --scope … bwrap … <image>` | 宿主只读挂入、隐藏配置目录、强制 `APPIMAGE_EXTRACT_AND_RUN=1`；默认交给 systemd（`app-<desktop>-<app>-<pid>.scope`，app2unit 命名），没有 systemd 时 `--unshare-pid` 直连；FHS rootfs 的 `/usr`（库、工具、share）挂到 `/usr`，另挂 `/lib`、`/lib64`、`/bin`；`LD_LIBRARY_PATH=/usr/lib:/usr/lib64${AIM_EXTRA_LIBS:+:$AIM_EXTRA_LIBS}`；`PATH`、`XDG_DATA_DIRS` 等按 buildFHSEnv 的 profile 设置；`--unshare-pid` 让应用不残留；需要 `bubblewrap`（NixOS 模块已经装） |
+| 直接执行 | `exec <image> "$@"` | 需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`；NixOS 上镜像的 `/lib64/ld-linux` 由宿主提供，所以要开 `programs.nix-ld.enable` |
 
-- **NixOS**：包自带 FHS rootfs（构建参数 `-Dfhs_rootfs=`，由 flake 生成 `/usr/lib` 等），沙箱里的库不依赖宿主 `ld.so.cache`；缺库加进 `flake.nix` 的 `fhsRootfs` 列表。非沙箱运行时缺库用模块 `extraPackages` 补进系统 profile。
+- **NixOS**：包自带 FHS rootfs（构建参数 `-Dfhs_rootfs=`，由 flake 生成），内容对齐 `appimage-run`：buildFHSEnv 的基础包 + `appimageTools.defaultFhsEnvArgs`，`/usr/lib`、`/usr/bin`（coreutils、zenity、xdg-open 等）、`/usr/share`（icons、mime、编译好的 gsettings schema）都在，沙箱里的库不依赖宿主 `ld.so.cache`；仍缺的库用模块 `extraPackages` 补，经 `AIM_EXTRA_LIBS` 进沙箱的 `LD_LIBRARY_PATH`。
 - **其他发行版**：源码构建默认没有 FHS rootfs（`-Dfhs_rootfs=""`），沙箱里直接用宿主 `/usr/lib` 与 `/etc/ld.so.cache`。
 
 ### NixOS 模块默认行为
@@ -257,11 +257,12 @@ appimage-manager --help
 | `language` | `""` | 空 = 自动，`zh` / `en` |
 | `notifications` | `true` | 批量检查/更新完成时发送桌面通知 |
 | `sandbox` | `true` | 全局默认在 bwrap 沙箱中运行 |
+| `systemd` | `true` | 应用作为 systemd 用户 scope 启动（可用 `systemctl --user` 管理），没有 systemd 时回退 |
+| `systemd_slice` | `app-graphical.slice` | 单元落在哪个 slice（必须 `.slice` 结尾，非法值回退默认）；单元名按 app2unit 约定 `app-<desktop>-<app>-<pid>.scope` |
 | `share_fonts` | `true` | 隔离应用读取真实 `~/.local/share/fonts` 和 fontconfig |
 | `zsync_delta` | `false` | 更新时优先增量下载（需要 zsync-rs） |
 | `sandbox_network` | `true` | 沙箱内允许网络 |
 | `isolate_config` | `false` | 新建应用默认使用独立配置目录 |
-| `isolate_home` | `false` | 新建应用默认隔离 HOME / XDG_DATA_HOME / XDG_CACHE_HOME |
 | `auto_check_updates` | `false` | 启动时自动检查更新 |
 
 ## 主题（Noctalia）
@@ -297,12 +298,12 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 
 - **开关**：设置 → 行为是全局默认；详情窗口和右键菜单可按应用覆盖（`~/.config/appimage-manager/isolation/<slug>.toml`）。改动后启动器立即重写。
 - **字体**：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig` 链接进隐藏目录，隔离应用也能用你的字体。
-- **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。启动器生成的 `shell-wrapper.sh` 只用 POSIX sh、XDG 路径按当前会话写死，不依赖发行版；应用自己在设置里指定的 shell（例如 ELYTerminal 的 `shell` 字段）如果写的是命令名，会命中 PATH 里同名的 shim 并同样走 wrapper（写绝对路径则绕过）。
+- **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。启动器生成的 `shell-wrapper.sh` 只用 POSIX sh、XDG 路径按当前会话写死，不依赖发行版；应用自己在设置里指定的 shell（例如 ELYTerminal 的 `shell` 字段）如果写的是命令名，会命中 PATH 里同名的 shim 并同样走 wrapper（写绝对路径则绕过）。wrapper 启动前会先把自己从 PATH 摘掉、把解析到的真实 shell 写回 `SHELL`（否则 `git`、`vim :terminal` 这类读 `$SHELL` 的程序会再调一次 wrapper）；shim 名单 = 内置的常见 shell + 宿主 `/etc/shells` 里的 basename；wrapper 和 shim 都是临时文件改名写入，运行中重新 exec 不会读到半截。
 - **自定义映射**（仅沙箱，`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`）：把外部目录 bind 进沙箱，多条用 `;` 分隔，目标需在 `$HOME` 或 `/tmp` 下。
 - **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略。
 - **为什么需要启动器**：隔离/沙箱/终端模式都靠启动器导出环境变量。GUI 运行、desktop 条目、`~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`。
 - **关闭/重开**：隐藏目录保留；重开直接复用。第一次在隔离目录启动会像新安装。
-- **旧结构迁移**：旧的 `<image>.config/.home/.share/.cache`（含 `.off*` 变体）会合并进隐藏目录；缓存变体删除；嵌套 `home/.config` 合并回当前生效的配置位置。
+- **旧结构迁移**：旧的 `<image>.config/.home/.share/.cache`（含 `.off*` 变体）会合并进隐藏目录；缓存变体删除；嵌套 `home/.config` 合并回当前生效的配置位置。之前试过按路径隔离的 `isolated/` 目录会自动搬回 `config/cache/share/state`。
 
 ## 每应用配置一览
 

@@ -28,10 +28,11 @@ in
       default = [ ];
       example = lib.literalExpression "with pkgs; [ libepoxy libpulseaudio ]";
       description = ''
-        Extra packages installed system-wide so AppImages can find libraries
-        missing from their bundle. Useful with the default direct runner: the
-        packages land in the system profile and the dynamic linker finds them
-        like any other system library. Adds to `environment.systemPackages`.
+        Extra packages whose libraries the AppImages can use. Their `lib` dirs are
+        exported as `AIM_EXTRA_LIBS` and appended to `LD_LIBRARY_PATH`, both inside
+        the sandbox and for the direct runner, and the packages are added to
+        `environment.systemPackages`. Only `lib` dirs reach the sandbox; binaries and
+        data come from its own FHS env.
       '';
     };
 
@@ -49,6 +50,12 @@ in
     environment.systemPackages = [ cfg.package pkgs.bubblewrap ] ++
       lib.optional (builtins.hasAttr "zsync-rs" pkgs) pkgs."zsync-rs" ++
       cfg.extraPackages;
+
+    # The launchers read this and put it on LD_LIBRARY_PATH; the sandbox starts
+    # with a clean environment, so the session is the only place to hand it over.
+    environment.sessionVariables = lib.mkIf (cfg.extraPackages != [ ]) {
+      AIM_EXTRA_LIBS = lib.makeLibraryPath cfg.extraPackages;
+    };
 
     xdg.mime.defaultApplications = lib.mkIf cfg.defaultApplications {
       "application/x-iso9660-appimage" = "appimage-manager.desktop";

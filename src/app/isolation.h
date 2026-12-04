@@ -11,10 +11,9 @@ namespace aim {
 // directories; the runtime does the actual redirection.
 struct IsolationState {
   bool config = false;
-  bool home = false;
 };
 
-// Defaults from config.toml (`isolate_config`, `isolate_home`).
+// Defaults from config.toml (`isolate_config`).
 IsolationState loadIsolationDefaults();
 
 // Per-app override: $XDG_CONFIG_HOME/appimage-manager/isolation/<slug>.toml.

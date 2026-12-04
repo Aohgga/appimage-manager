@@ -24,6 +24,8 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <pwd.h>
+#include <unistd.h>
 #include <optional>
 #include <optional>
 #include <string_view>
@@ -340,6 +342,38 @@ std::filesystem::path sandboxRoot(const std::filesystem::path& appimage) {
   return appimage.parent_path() / ("." + appimage.filename().string());
 }
 
+// A previous build kept the app's files under isolated/<kind>/<name>. The XDG layout
+// expects them under config/cache/share/state, so move them back once.
+void migrateIsolatedRootsBack(const std::filesystem::path& root) {
+  const std::pair<const char*, const char*> kinds[] = {
+      {"config", "config"},
+      {"data", "share"},
+      {"state", "state"},
+      {"cache", "cache"},
+  };
+  std::error_code error;
+  for (const auto& [kind, legacy] : kinds) {
+    std::filesystem::directory_iterator it(root / "isolated" / kind, error);
+    if (error) {
+      continue;
+    }
+    for (const auto& entry : it) {
+      const auto target = root / legacy / entry.path().filename();
+      std::error_code entry_error;
+      if (std::filesystem::exists(target, entry_error)) {
+        continue;
+      }
+      std::filesystem::create_directories(target.parent_path(), entry_error);
+      std::filesystem::rename(entry.path(), target, entry_error);
+    }
+  }
+  // Only remove the old tree once it is empty; home/abs entries are left alone.
+  for (const char* kind : {"config", "data", "state", "cache"}) {
+    std::filesystem::remove(root / "isolated" / kind, error);
+  }
+  std::filesystem::remove(root / "isolated", error);
+}
+
 // Older builds wrote the dirs directly next to the image (<image>.config, and on
 // disable <image>.config.off, <image>.config.off-2, ...). Collect every variant so
 // none of them is left loose in the applications directory.
@@ -460,11 +494,6 @@ void createSandboxDirs(const std::filesystem::path& root, const IsolationState& 
     std::filesystem::create_directories(root / "cache", error);
     std::filesystem::create_directories(root / "share", error);
     std::filesystem::create_directories(root / "state", error);
-  }
-  if (state.home) {
-    std::filesystem::create_directories(root / "home", error);
-    std::filesystem::create_directories(root / "share", error);
-    std::filesystem::create_directories(root / "cache", error);
   }
 }
 
@@ -1250,9 +1279,44 @@ std::filesystem::path Installer::launcherPath(const std::string& slug) const {
   return m_launcherDir / slug;
 }
 
+std::filesystem::path Installer::fhsRootfsLink() const {
+  return std::filesystem::path(g_get_home_dir()) / ".local" / "share" / "appimage-manager" / "fhs-rootfs";
+}
+
+bool Installer::ensureFhsRootfsLink() const {
+  const std::string rootfs = AIM_FHS_ROOTFS;
+  if (rootfs.empty()) {
+    return false;
+  }
+  const auto link = fhsRootfsLink();
+  std::error_code error;
+  std::filesystem::create_directories(link.parent_path(), error);
+  const auto current = std::filesystem::read_symlink(link, error);
+  if (!error && current == std::filesystem::path(rootfs)) {
+    return true;
+  }
+  error.clear();
+  // Never touch a real file or directory that happens to sit there.
+  if (std::filesystem::exists(link, error) && !std::filesystem::is_symlink(link, error)) {
+    return false;
+  }
+  // Swap atomically: removing first would leave a window where a launcher started
+  // right then sees no FHS env at all.
+  const auto staged = std::filesystem::path(link.string() + ".tmp");
+  std::filesystem::remove(staged, error);
+  std::filesystem::create_symlink(rootfs, staged, error);
+  if (error) {
+    return false;
+  }
+  std::filesystem::rename(staged, link, error);
+  return !error;
+}
+
+
 bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& state) const {
   std::error_code error;
   std::filesystem::create_directories(m_launcherDir, error);
+  ensureFhsRootfsLink();
   const auto path = launcherPath(app.appimagePath.stem().string());
   const std::string temp = path.string() + ".tmp";
   {
@@ -1261,6 +1325,11 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       return false;
     }
     file << "#!/bin/sh\n# " << kLauncherMarker << "\n";
+    if (!std::string(AIM_FHS_ROOTFS).empty()) {
+      // Stable path, not the compiled-in store path: syncIsolation() refreshes the
+      // symlink on every start, so launchers survive manager upgrades untouched.
+      file << "AIM_FHS=\"$HOME/.local/share/appimage-manager/fhs-rootfs\"\n";
+    }
     // Sandboxed apps always get their own config/data directory: the jail makes the
     // rest of the filesystem read-only, so the app's own hidden dir must be writable.
     const auto app_config = loadConfig();
@@ -1282,6 +1351,9 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export " << entry.substr(0, equals) << "=" << shellQuote(entry.substr(equals + 1)) << "\n";
     }
     const auto root = sandboxRoot(app.appimagePath);
+    // Earlier builds kept the app's files under isolated/<kind>/<name>; the XDG layout
+    // expects them directly under config/cache/share/state, so put them back once.
+    migrateIsolatedRootsBack(root);
     if (effective.config) {
       // HOME stays real; only the XDG dirs move into the hidden directory.
       file << "export XDG_CONFIG_HOME=" << shellQuote((root / "config").string()) << "\n";
@@ -1308,6 +1380,12 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
             std::filesystem::perm_options::replace, error
         );
       };
+      // The hidden dir may not exist yet on a first install; creating it here keeps
+      // the wrapper write from silently failing.
+      std::filesystem::create_directories(root, wrapper_error);
+      // Write next to it and rename, so a shell re-execing the wrapper mid-update
+      // never sees a truncated script.
+      const auto temp_wrapper = std::filesystem::path(wrapper_path.string() + ".tmp");
       {
         // The real XDG dirs are captured here, on the host, and written verbatim:
         // the wrapper then works on any distro regardless of where the session put
@@ -1321,7 +1399,7 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
                 ? std::string(state_env)
                 : std::string(g_get_home_dir()) + "/.local/state";
 
-        std::ofstream wrapper(wrapper_path, std::ios::trunc);
+        std::ofstream wrapper(temp_wrapper, std::ios::trunc);
         wrapper << "#!/bin/sh\n"
                    "# Generated by appimage-manager: restore the user's real XDG dirs for the\n"
                    "# shell (and everything it starts), then exec it. POSIX sh only, no\n"
@@ -1331,27 +1409,35 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
                    "export XDG_CACHE_HOME=" << shellQuote(real_cache) << "\n"
                    "export XDG_DATA_HOME=" << shellQuote(real_data) << "\n"
                    "export XDG_STATE_HOME=" << shellQuote(real_state) << "\n";
-        // A shim (see below) hands us the shell the app asked for instead of $SHELL.
-        // Drop the shim dir from PATH first so the lookup reaches the real binary
-        // rather than looping back into this wrapper.
-        wrapper << "if [ -n \"${AIM_WRAP_SHELL:-}\" ]; then\n"
-                   "  aim_target=\"$AIM_WRAP_SHELL\"\n"
-                   "  unset AIM_WRAP_SHELL\n"
-                   "  aim_stripped=\n"
-                   "  aim_old_ifs=\"$IFS\"\n"
-                   "  IFS=:\n"
-                   "  for aim_dir in $PATH; do\n"
-                   "    [ \"$aim_dir\" = \"${AIM_SHELL_SHIM_DIR:-}\" ] || "
-                   "aim_stripped=\"${aim_stripped:+$aim_stripped:}$aim_dir\"\n"
-                   "  done\n"
-                   "  IFS=\"$aim_old_ifs\"\n"
-                   "  PATH=\"$aim_stripped\"\n"
-                   "  export PATH\n"
-                   "  exec \"$aim_target\" \"$@\"\n"
-                   "fi\n";
-        wrapper << "exec \"${AIM_REAL_SHELL:-/bin/sh}\" \"$@\"\n";
+        // Drop the shim dir first: the shell we are about to start has to resolve
+        // to the real binary, otherwise a bare name would bounce back into us.
+        wrapper << "aim_kept=\n"
+                   "aim_old_ifs=\"$IFS\"\n"
+                   "IFS=:\n"
+                   "for aim_dir in $PATH; do\n"
+                   "  [ \"$aim_dir\" = \"${AIM_SHELL_SHIM_DIR:-}\" ] || "
+                   "aim_kept=\"${aim_kept:+$aim_kept:}$aim_dir\"\n"
+                   "done\n"
+                   "IFS=\"$aim_old_ifs\"\n"
+                   "PATH=\"$aim_kept\"\n"
+                   "export PATH\n"
+                   "aim_target=\"${AIM_WRAP_SHELL:-${AIM_REAL_SHELL:-/bin/sh}}\"\n"
+                   "unset AIM_WRAP_SHELL\n"
+                   "aim_resolved=$(command -v \"$aim_target\" 2>/dev/null) || aim_resolved=\n"
+                   "if [ -n \"$aim_resolved\" ]; then\n"
+                   "  aim_target=\"$aim_resolved\"\n"
+                   "fi\n"
+                   // $SHELL must name the shell that is actually running, not this
+                   // wrapper: git, vim :terminal and friends exec $SHELL directly.
+                   "SHELL=\"$aim_target\"\n"
+                   "export SHELL\n"
+                   "exec \"$aim_target\" \"$@\"\n";
       }
-      make_executable(wrapper_path);
+      make_executable(temp_wrapper);
+      {
+        std::error_code wrapper_rename_error;
+        std::filesystem::rename(temp_wrapper, wrapper_path, wrapper_rename_error);
+      }
 
       // Apps may run the shell from their own setting (ELYTerminal's `shell` field)
       // instead of $SHELL, which would bypass the wrapper and leave the shell on the
@@ -1359,18 +1445,53 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       // through the wrapper; only bare names reach it (absolute paths do not).
       const auto shims_dir = root / "shells";
       std::filesystem::create_directories(shims_dir, wrapper_error);
-      for (const char* name : {"sh", "bash", "zsh", "fish", "dash", "ksh", "nu"}) {
+      // Built-in fallbacks plus whatever this host lists as a login shell, so a
+      // shell the app is configured to run is not missed just because it is not in
+      // the hardcoded list.
+      std::vector<std::string> shim_names = {"sh", "bash", "zsh", "fish", "dash", "ksh", "nu"};
+      {
+        std::ifstream shell_list("/etc/shells");
+        for (std::string line; std::getline(shell_list, line);) {
+          const auto trimmed = trimText(line);
+          if (trimmed.empty() || trimmed.front() == '#') {
+            continue;
+          }
+          const auto name = std::filesystem::path(trimmed).filename().string();
+          if (!name.empty() && std::find(shim_names.begin(), shim_names.end(), name) == shim_names.end()) {
+            shim_names.push_back(name);
+          }
+        }
+      }
+      for (const auto& name : shim_names) {
         const auto shim = shims_dir / name;
-        std::ofstream shim_file(shim, std::ios::trunc);
-        shim_file << "#!/bin/sh\n"
-                     "AIM_WRAP_SHELL=" << name << "\n"
-                     "export AIM_WRAP_SHELL\n"
-                     "exec " << shellQuote(wrapper_path.string()) << " \"$@\"\n";
-        shim_file.close();
-        make_executable(shim);
+        // Atomic, so a terminal re-execing its shell never reads a half-written shim.
+        const auto temp_shim = std::filesystem::path(shim.string() + ".tmp");
+        {
+          std::ofstream shim_file(temp_shim, std::ios::trunc);
+          shim_file << "#!/bin/sh\n"
+                       "AIM_WRAP_SHELL=" << shellQuote(name) << "\n"
+                       "export AIM_WRAP_SHELL\n"
+                       "exec " << shellQuote(wrapper_path.string()) << " \"$@\"\n";
+        }
+        make_executable(temp_shim);
+        std::error_code shim_error;
+        std::filesystem::rename(temp_shim, shim, shim_error);
       }
 
-      file << "export AIM_REAL_SHELL=\"${SHELL:-/bin/sh}\"\n";
+      const std::string login_shell = [] {
+        const passwd* entry = getpwuid(getuid());
+        if (entry != nullptr && entry->pw_shell != nullptr && entry->pw_shell[0] != '\0') {
+          return std::string(entry->pw_shell);
+        }
+        return std::string("/bin/sh");
+      }();
+      // Opening a terminal from inside another wrapped terminal makes $SHELL our own
+      // wrapper; fall back to the account's login shell in that case.
+      file << "unset AIM_WRAP_SHELL\n";
+      file << "AIM_REAL_SHELL=\"${SHELL:-" << login_shell << "}\"\n";
+      file << "case \"$AIM_REAL_SHELL\" in */shell-wrapper.sh) AIM_REAL_SHELL="
+           << shellQuote(login_shell) << " ;; esac\n";
+      file << "export AIM_REAL_SHELL\n";
       file << "export AIM_SHELL_SHIM_DIR=" << shellQuote(shims_dir.string()) << "\n";
       file << "export PATH=\"$AIM_SHELL_SHIM_DIR:$PATH\"\n";
       file << "export SHELL=" << shellQuote(wrapper_path.string()) << "\n";
@@ -1433,74 +1554,62 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
         " --dev-bind /dev /dev --proc /proc --tmpfs /tmp"
         " --bind \"$HOME\" \"$HOME\""
         " --bind \"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\" \"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\""
-        " --die-with-parent --new-session";
+        // A pid namespace makes --die-with-parent cascade (bwrap is PID 1, nothing
+        // outlives it). Under systemd the scope already owns the process tree and
+        // the app must keep the host's /proc, so the systemd path clears this.
+        " --new-session $AIM_PID_ARGS";
     const std::string net_arg = sandbox.network ? std::string() : " --unshare-net";
     std::string sandbox_prefix;
     std::string image_command;
     const std::string fhs_rootfs = AIM_FHS_ROOTFS;
+    // Source builds have no bundled FHS env and run against the host's own /usr.
+    const bool uses_fhs = sandbox.enabled && !fhs_rootfs.empty();
+    const std::vector<const char*> host_etc = {
+        "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+        "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
+        "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
+        "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki",
+        // NixOS session/shell plumbing: per-user profiles, the /etc/static
+        // targets they link into, and login-shell rc files. Without these a
+        // shell started inside the sandbox loses the system profile and the
+        // PATH entries that come with it.
+        "/etc/static", "/etc/profiles", "/etc/nix", "/etc/profile",
+        "/etc/bashrc", "/etc/zshenv", "/etc/zshrc", "/etc/zprofile",
+        "/etc/zlogin", "/etc/inputrc", "/etc/fish", "/etc/set-environment",
+        "/etc/zoneinfo", "/etc/alsa", "/etc/asound.conf", "/etc/dconf",
+        // Vulkan ICDs live here on distros that do not set VK_ICD_FILENAMES.
+        "/etc/egl", "/etc/vulkan", "/etc/ca-certificates",
+    };
     if (sandbox.enabled) {
-      if (!fhs_rootfs.empty()) {
+      if (uses_fhs) {
         // One bwrap layer: mount our own FHS rootfs (same idea as appimage-run) and
         // run the image inside it. No nested sandboxes.
         sandbox_prefix = "bwrap --cap-drop ALL --ro-bind /nix /nix --ro-bind-try /run /run"
                          " --ro-bind-try /home /home --ro-bind-try /root /root" + common_mounts;
-        for (const auto& entry : std::filesystem::directory_iterator(fhs_rootfs)) {
-          const std::string name = entry.path().filename().string();
-          if (name == "nix-support") {
-            continue;
-          }
-          std::filesystem::path source = entry.path();
-          std::error_code entry_error;
-          if (std::filesystem::is_symlink(entry.path(), entry_error)) {
-            const auto link = std::filesystem::read_symlink(entry.path());
-            source = link.is_absolute() ? std::filesystem::path(fhs_rootfs) / link.relative_path()
-                                        : entry.path().parent_path() / link;
-          }
-          std::error_code exists_error;
-          if (!std::filesystem::exists(source, exists_error)) {
-            continue;
-          }
-          sandbox_prefix += " --ro-bind " + shellQuote(source.string()) + " " + shellQuote("/" + name);
+        // $AIM_FHS is a stable symlink the manager keeps pointed at the env compiled
+        // into the running binary, so launchers written by an older version keep
+        // working after an upgrade instead of binding a garbage-collected path.
+        sandbox_prefix += " --ro-bind \"$AIM_FHS/usr\" /usr"
+                          " --ro-bind \"$AIM_FHS/usr/lib\" /lib"
+                          " --ro-bind \"$AIM_FHS/usr/lib\" /lib64"
+                          " --ro-bind \"$AIM_FHS/usr/bin\" /bin";
+        for (const char* host_path : host_etc) {
+          sandbox_prefix += " --ro-bind-try " + shellQuote(host_path) + " " + shellQuote(host_path);
         }
-        for (const char* host_etc : {"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
-                                      "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
-                                      "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
-                                      "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki",
-                                      // NixOS session/shell plumbing: per-user profiles, the /etc/static
-                                      // targets they link into, and login-shell rc files. Without these a
-                                      // shell started inside the sandbox loses the system profile and the
-                                      // PATH entries that come with it.
-                                      "/etc/static", "/etc/profiles", "/etc/nix", "/etc/profile",
-                                      "/etc/bashrc", "/etc/zshenv", "/etc/zshrc", "/etc/zprofile",
-                                      "/etc/zlogin", "/etc/inputrc", "/etc/fish", "/etc/set-environment",
-                                      "/etc/zoneinfo", "/etc/alsa", "/etc/asound.conf", "/etc/dconf",
-                                      "/etc/egl", "/etc/ca-certificates"}) {
-          sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
-        }
-        // The bundled rootfs is a plain tree without an ld.so.cache, and a Nix glibc only
-        // searches its own store path, so nothing would look under /usr/lib. Put the FHS
-        // lib dirs on the search path explicitly; images that bundle their own libs still
-        // win because AppRun prepends its own directories.
-        sandbox_prefix += " --setenv LD_LIBRARY_PATH \"/usr/lib:/usr/lib64\"";
+        // The bundled rootfs has no ld.so.cache and a Nix glibc only searches its own
+        // store path, so nothing would look under /usr/lib. Put the FHS lib dirs on
+        // the search path explicitly; images that bundle their own libs still win
+        // because AppRun prepends its own directories. AIM_EXTRA_LIBS carries the
+        // host's extra library dirs (NixOS: programs.appimage-manager.extraPackages)
+        // into the jail, which otherwise starts with a clean environment.
+        sandbox_prefix += " --setenv LD_LIBRARY_PATH \"/usr/lib:/usr/lib64${AIM_EXTRA_LIBS:+:$AIM_EXTRA_LIBS}\"";
         sandbox_prefix += net_arg + " ";
       } else {
         // Other distros have a normal FHS; a plain host-read-only sandbox is enough.
         sandbox_prefix = "bwrap --cap-drop ALL --ro-bind / / --bind " + shellQuote(root.string()) + " " +
             shellQuote(root.string()) + " --tmpfs /etc" + common_mounts + net_arg + " ";
-        for (const char* host_etc : {"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
-                                      "/etc/passwd", "/etc/group", "/etc/hosts", "/etc/resolv.conf",
-                                      "/etc/nsswitch.conf", "/etc/localtime", "/etc/machine-id",
-                                      "/etc/os-release", "/etc/shells", "/etc/fonts", "/etc/ssl", "/etc/pki",
-                                      // NixOS session/shell plumbing: per-user profiles, the /etc/static
-                                      // targets they link into, and login-shell rc files. Without these a
-                                      // shell started inside the sandbox loses the system profile and the
-                                      // PATH entries that come with it.
-                                      "/etc/static", "/etc/profiles", "/etc/nix", "/etc/profile",
-                                      "/etc/bashrc", "/etc/zshenv", "/etc/zshrc", "/etc/zprofile",
-                                      "/etc/zlogin", "/etc/inputrc", "/etc/fish", "/etc/set-environment",
-                                      "/etc/zoneinfo", "/etc/alsa", "/etc/asound.conf", "/etc/dconf",
-                                      "/etc/egl", "/etc/ca-certificates"}) {
-          sandbox_prefix += " --ro-bind-try " + shellQuote(host_etc) + " " + shellQuote(host_etc);
+        for (const char* host_path : host_etc) {
+          sandbox_prefix += " --ro-bind-try " + shellQuote(host_path) + " " + shellQuote(host_path);
         }
       }
     }
@@ -1508,7 +1617,7 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
     if (sandbox.enabled) {
       const std::string real_home = g_get_home_dir();
       // User-defined binds: "source:target[:ro]".
-      for (const auto& bind : parseSandboxMaps(sandbox.maps, real_home)) {
+      for (const auto& bind : parseSandboxMaps(sandbox.maps, real_home, root.string())) {
         // The target must sit on a writable mount (HOME or /tmp); the read-only root
         // cannot grow new mount points. try-variants skip a missing source.
         sandbox_prefix += (bind.readonly ? " --ro-bind-try " : " --bind-try ") + shellQuote(bind.source) + " " +
@@ -1516,13 +1625,78 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       }
     }
     sandbox_prefix += " ";
-    if (sandbox.enabled) {
-      // Keep the sandbox's stderr for diagnostics; the app itself may be silent.
-      file << "exec " << sandbox_prefix << image_command << " 2>>"
-           << shellQuote((root / "launch.log").string()) << "\n";
-    } else {
-      file << "exec " << sandbox_prefix << image_command << "\n";
+    if (uses_fhs) {
+      // The parts of buildFHSEnv's /etc/profile that matter in here: its tools on
+      // PATH, the opengl-driver dirs the Vulkan loader scans through XDG_DATA_DIRS,
+      // locales and timezones from the rootfs, and gstreamer's plugin path.
+      // Terminal mode has to keep its shell shim first; anywhere else the FHS tools
+      // go in front of the host's, like appimage-run does.
+      file << "export PATH=\""
+           << (launch.terminal ? "${PATH:-/run/current-system/sw/bin}:/usr/bin"
+                               : "/usr/bin:${PATH:-/run/current-system/sw/bin}")
+           << "\"\n"
+              "export XDG_DATA_DIRS=\"/run/opengl-driver/share:/usr/local/share:/usr/share"
+              "${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}\"\n"
+              "export LOCALE_ARCHIVE=\"${LOCALE_ARCHIVE:-/usr/lib/locale/locale-archive}\"\n"
+              "export TZDIR=\"${TZDIR:-/etc/zoneinfo}\"\n"
+              "export GST_PLUGIN_SYSTEM_PATH_1_0=\"/usr/lib/gstreamer-1.0\"\n";
     }
+    if (!uses_fhs) {
+      // Without an FHS env the host's own libraries are all there is; the session
+      // hands the extra ones down through AIM_EXTRA_LIBS.
+      file << "[ -n \"$AIM_EXTRA_LIBS\" ] && export LD_LIBRARY_PATH=\"$AIM_EXTRA_LIBS"
+              "${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"\n";
+    }
+    if (uses_fhs) {
+      // A dangling symlink means the env was collected; say so instead of letting
+      // bwrap fail with a bare mount error.
+      file << "if [ ! -e \"$AIM_FHS\" ]; then\n"
+              "  echo \"appimage-manager: FHS env missing, open the manager once to refresh\" >&2\n"
+              "  exit 1\n"
+              "fi\n";
+    }
+    const std::string redirect = sandbox.enabled ? " 2>>\"$AIM_LOG\"" : std::string();
+    if (sandbox.enabled) {
+      // Keep some stderr for diagnostics, but do not let the file grow forever.
+      file << "AIM_LOG=" << shellQuote((root / "launch.log").string()) << "\n"
+              "if [ -f \"$AIM_LOG\" ]; then\n"
+              "  AIM_LOG_SIZE=$(wc -c <\"$AIM_LOG\" 2>/dev/null || echo 0)\n"
+              "  [ \"${AIM_LOG_SIZE:-0}\" -gt 4194304 ] && : >\"$AIM_LOG\"\n"
+              "fi\n";
+      file << "AIM_PID_ARGS=\"--die-with-parent --unshare-pid\"\n";
+    }
+    const std::string command = sandbox_prefix + image_command;
+    if (app_config.systemd) {
+      // Hand the jail to systemd, like app2unit/uwsm do: the app lands in
+      // app-graphical.slice, gets its own transient unit and survives this script.
+      // That is also why systemd mode drops the pid namespace: btop and friends
+      // have to see the host's /proc.
+      std::string unit_slug;
+      for (const char ch : app.appimagePath.stem().string()) {
+        unit_slug += std::isalnum(static_cast<unsigned char>(ch))
+                         ? static_cast<char>(std::tolower(static_cast<unsigned char>(ch)))
+                         : '-';
+      }
+      const std::string slice = normalizeSystemdSlice(app_config.systemdSlice);
+      file << "if command -v systemd-run >/dev/null 2>&1 &&"
+              " [ -S \"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/private\" ]; then\n"
+              // Probe once: if the user manager refuses scopes, fall through to the
+              // plain bwrap path instead of leaving the app unstarted.
+              "  if systemd-run --user --scope --quiet --collect --unit=\"app-aim-probe-$$\" -- true 2>/dev/null; then\n"
+              "  AIM_PID_ARGS=\"\"\n"
+              // Unit name follows app2unit: app-<desktop>-<app>-<pid>.scope.
+              "  AIM_DESKTOP=\"${XDG_SESSION_DESKTOP:-${XDG_CURRENT_DESKTOP%%:*}}\"\n"
+              "  AIM_DESKTOP=$(printf '%s' \"$AIM_DESKTOP\" | tr -cd 'A-Za-z0-9_.-')\n"
+              "  [ -n \"$AIM_DESKTOP\" ] || AIM_DESKTOP=NoDesktop\n"
+              "  systemd-run --user --scope --quiet --collect --same-dir --slice="
+           << shellQuote(slice) << " --unit=\"app-${AIM_DESKTOP}-" << unit_slug << "-$$.scope\""
+           << " --description=" << shellQuote(app.name.empty() ? app.slug : app.name)
+           << " -- " << command << redirect << "\n"
+              "  exit $?\n"
+              "  fi\n"
+              "fi\n";
+    }
+    file << "exec " << command << redirect << "\n";
     file.close();
     if (!file) {
       std::filesystem::remove(temp, error);

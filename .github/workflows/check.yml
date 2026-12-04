@@ -28,3 +28,6 @@ jobs:
 
       - name: Build package
         run: nix build .# -L
+
+      - name: Check the FHS env
+        run: nix build .#checks.x86_64-linux.fhs-rootfs -L

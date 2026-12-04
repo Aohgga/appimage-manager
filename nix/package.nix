@@ -42,6 +42,7 @@
   makeWrapper,
   squashfs-tools,
   desktop-file-utils,
+  wl-clipboard,
   noctaliaSrc,
   # distro users building through Nix can pass "direct" to run images themselves.
 }:
@@ -127,7 +128,7 @@ stdenv.mkDerivation {
 
   postFixup = ''
     wrapProgram $out/bin/appimage-manager \
-      --prefix PATH : ${lib.makeBinPath [ squashfs-tools desktop-file-utils curl ]}
+      --prefix PATH : ${lib.makeBinPath [ squashfs-tools desktop-file-utils curl wl-clipboard ]}
   '';
 
   meta = {

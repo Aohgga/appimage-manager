@@ -260,11 +260,6 @@ void Application::openAppMenu(const InstalledApp& app, float x, float y, std::ui
       .label = isolation.config ? i18n::tr("menu.disable-isolation") : i18n::tr("menu.enable-isolation"),
       .glyph = "shield",
   });
-  entries.push_back({
-      .id = 9,
-      .label = isolation.home ? i18n::tr("menu.disable-isolation-home") : i18n::tr("menu.enable-isolation-home"),
-      .glyph = "home",
-  });
   entries.push_back({.id = 10, .label = i18n::tr("menu.details"), .glyph = "info-circle"});
   entries.push_back({.id = 3, .label = "", .separator = true});
   entries.push_back({.id = 4, .label = i18n::tr("common.trash"), .glyph = "trash", .destructive = true});
@@ -339,15 +334,6 @@ void Application::appMenuAction(const InstalledApp& app, std::int32_t id){
     m_installer.setIsolation(app, state);
     refreshManager(
         state.config ? i18n::tr("notice.isolation-enabled") : i18n::tr("notice.isolation-disabled")
-    );
-    break;
-  }
-  case 9: {
-    auto state = m_installer.isolationFor(app);
-    state.home = !state.home;
-    m_installer.setIsolation(app, state);
-    refreshManager(
-        state.home ? i18n::tr("notice.isolation-enabled") : i18n::tr("notice.isolation-disabled")
     );
     break;
   }

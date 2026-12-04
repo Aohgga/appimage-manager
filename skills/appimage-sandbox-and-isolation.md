@@ -2,12 +2,12 @@
 
 适用范围：当前仓库 `/home/aohg/Documents/appimage-manager`（C++23 + meson + noctalia-ui）。
 
-## 隔离配置（XDG 四目录，不隔离 HOME）
+## 隔离配置（XDG 四目录）
 
 - 隐藏目录：`~/Applications/.<AppImage 文件名>/{config,cache,share,state}`。
 - launcher 只导出 `XDG_CONFIG_HOME / XDG_CACHE_HOME / XDG_DATA_HOME / XDG_STATE_HOME`，**HOME 保持真实**。
-- `~/.local/lib` 不做默认映射：沙箱里它保持宿主真实路径，需要时用
-  `sandbox/<slug>.toml` 的 `map` 自行 bind。
+- `~/.local/lib` 不做默认映射：沙箱里它保持宿主真实路径。要让应用用自己的 lib，
+  写 `map = lib:~/.local/lib:rw`（相对源 = 隐藏目录，见下面的语法）。
 - 字体：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig`
   以 symlink 放进隐藏目录。不要再链旧的 `~/.fonts`（用户明确不要）。
 - 终端专用配置（`launch/<slug>.toml` 的 `terminal = true`）：
@@ -16,17 +16,27 @@
   wrapper 只用 POSIX sh，真实 XDG 路径在生成时按宿主会话写死，不写发行版特有路径。
   应用自己设置里指定的 shell（elyterminal settings.json 的 `shell`）如果是命令名，
   会先命中 `<隐藏>/shells/` 的 shim→wrapper；绝对路径绕过。
-  放在 `shells/` 的 shim 名单：sh/bash/zsh/fish/dash/ksh/nu。
-- 自定义映射：`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`，仅沙箱时 bind；
-  `~`/`$HOME` 前缀会展开；目标必须在 HOME 或 /tmp 等可写挂载内。
+  shim 名单 = 内置常见 shell（sh/bash/zsh/fish/dash/ksh/nu）+ 宿主 `/etc/shells` 的 basename；
+  wrapper 先把 shim 目录从 PATH 摘掉、把解析到的真实 shell 写回 `SHELL` 再 exec（`git`、
+  `vim :terminal` 这类直接 exec `$SHELL` 的程序不会二次进 wrapper）；wrapper/shim 用临时文件
+  改名写入，首次安装先建隐藏目录。
+- 自定义映射：`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro|rw]`，仅沙箱时 bind；
+  `~`/`$HOME` 会展开。**相对路径指应用隐藏目录**：`lib:~/.local/lib:rw` = 隐藏 `<lib>`
+  覆盖真实 `~/.local/lib`；`源:lib:rw` = 挂到 `<隐藏>/lib`；`源:rw` = 挂到
+  `<隐藏>/<源相对 $HOME>`。目标必须在 HOME 或 /tmp 等可写挂载内（bwrap 会自动建多级目录）。
+- 共享链接：`sandbox/<slug>.toml` 的 `link = 真实目录:隐藏目录内路径`，只在隐藏目录里建
+  symlink，非沙箱也生效；没有 ro 模式。
+- systemd：启动器优先 `systemd-run --user --scope`（`app-<desktop>-<app>-<pid>.scope`，
+  `slice` 可配），先探测一次再建真 unit；失败回退直连 bwrap 并启用 `--unshare-pid`。
 - 沙箱开启时强制独立配置目录（忽略隔离开关）。
 - 旧结构 `<image>.config/.home/.share/.cache`（含 `.off*`）迁移进隐藏目录；缓存变体删除。
 
 ## bwrap 沙箱踩坑
 
-- NixOS 需要 FHS 库环境（`/usr/lib` 等）。做法：从 PATH 的 `appimage-run` 脚本里读出
-  `*-appimage-run-*-fhsenv-rootfs` 路径，把 `/usr`、`/bin`、`/lib64` 以 `--ro-bind` 覆盖到
-  `--ro-bind / /` 之上，直接执行镜像（不嵌套 appimage-run）。
+- NixOS 需要 FHS 库环境：由 flake 生成 `appimage-manager-fhs-rootfs`（buildFHSEnv 基础包
+  + `appimageTools.defaultFhsEnvArgs`，含 `/usr/lib`、`/usr/bin` 工具、`/usr/share` 与编译好的
+  gsettings schema），launcher 把它 bind 到 `/usr`、`/lib`、`/lib64`、`/bin`，直接执行镜像
+  （不嵌套 appimage-run）。改这个库表后跑 `checks.fhs-rootfs` 断言。
 - `/etc` 在 NixOS 是独立 btrfs 子挂载，递归 `--ro-bind / /` 后仍可写；
   `--ro-bind /etc /etc` 自绑是 no-op；`--dir` 中转会被 bwrap 预解析报
   "Can't find source path"。最终：`--tmpfs /etc` + 宿主 `/etc` 关键条目逐个 `--ro-bind-try`。
@@ -56,6 +66,16 @@
   notifyDataChanged / notifyItemChanged。
 - 详情页内容放 ScrollView；列表行尾加 info 按钮开详情（用户要求，别只靠右键）。
 - designated initializer 顺序必须与结构体字段声明一致（FlexProps: align→justify→gap...）。
+
+## UI 与交互（详情页）
+
+- 自定义映射 / 共享链接都是**逐条列表**：每行一个值 + 「移除」，底部「输入框 + 添加按钮」；
+  回车和失焦也会提交（保留旧习惯），按钮只是确认入口。
+- 详情页每次改设置都会 `m_pendingRefresh = true` 重建场景；滚动位置必须在 `prepareFrame()`
+  的 `arrange()` **之后**恢复（`m_pendingDetailsScrollRestore`），重建时直接
+  `setScrollOffset()` 会被 clamp 到 0，表现为"改完设置跳回顶部"。
+- 输入框粘贴/复制走 `ShellTextClipboard`（`src/app/text_clipboard.*`），后端是
+  `wl-clipboard`，由包 `wrapProgram` 加进 PATH；没有 Wayland 会话时降级为不可用。
 
 ## 流程
 

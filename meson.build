@@ -53,6 +53,7 @@ app_sources = files(
   'src/app/sandbox.cpp',
   'src/app/decoration.cpp',
   'src/app/dnd.cpp',
+  'src/app/text_clipboard.cpp',
   'src/app/updater.cpp',
 )
 app_sources += [xdg_decoration_header, xdg_decoration_code]

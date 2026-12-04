@@ -35,8 +35,13 @@ struct SandboxBind {
   bool readonly = false;
 };
 
-// Parses map entries, expanding ~ and $HOME. Pure function (unit-tested).
-std::vector<SandboxBind> parseSandboxMaps(const std::vector<std::string>& maps, const std::string& realHome);
+// Parses map entries, expanding ~ and $HOME. A relative target — or an omitted
+// one — is resolved against the app's hidden dir, so "src:lib:rw" mounts at
+// <hidden>/lib and "src:rw" at <hidden>/<src relative to $HOME>. Pure function
+// (unit-tested).
+std::vector<SandboxBind> parseSandboxMaps(
+    const std::vector<std::string>& maps, const std::string& realHome, const std::string& appRoot
+);
 
 std::filesystem::path sandboxOverridePath(const std::string& slug);
 SandboxState resolveSandbox(const std::string& slug, const SandboxDefaults& defaults);

@@ -60,24 +60,33 @@ int main() {
   }
 
   {
-    const IsolationState defaults{.config = false, .home = false};
+    const IsolationState defaults{.config = false};
     check(!resolveIsolation("probe", defaults).config, "isolation follows defaults");
-    const IsolationState on{.config = true, .home = true};
+    const IsolationState on{.config = true};
     check(saveIsolationOverride("probe", on, defaults), "save isolation override");
     const auto resolved = resolveIsolation("probe", defaults);
-    check(resolved.config && resolved.home, "isolation override applied");
+    check(resolved.config, "isolation override applied");
     check(saveIsolationOverride("probe", defaults, defaults), "clear isolation override");
     check(!resolveIsolation("probe", defaults).config, "isolation override cleared");
   }
 
   {
-    const auto binds = parseSandboxMaps({"/a:/b:ro", "/c:rw", "~/d", "/e:/f", "$HOME/g:/h"}, "/home/u");
+    const auto binds =
+        parseSandboxMaps({"/a:/b:ro", "/c:rw", "~/d", "/e:/f", "$HOME/g:/h"}, "/home/u", "/apps/.x.AppImage");
     check(binds.size() == 5, "map count");
     check(binds[0].source == "/a" && binds[0].target == "/b" && binds[0].readonly, "map src:dst:ro");
     check(binds[1].source == "/c" && binds[1].target == "/c" && !binds[1].readonly, "map src:rw");
-    check(binds[2].source == "/home/u/d" && binds[2].target == "/home/u/d", "map ~ expansion");
+    check(binds[2].source == "/home/u/d" && binds[2].target == "/apps/.x.AppImage/d", "map ~ expansion");
     check(binds[3].source == "/e" && binds[3].target == "/f" && !binds[3].readonly, "map src:dst");
     check(binds[4].source == "/home/u/g" && binds[4].target == "/h", "map $HOME expansion");
+    const auto app_binds =
+        parseSandboxMaps({"~/libx:lib:rw", "~/liby:rw", "/mnt/z:lib:ro"}, "/home/u", "/apps/.x.AppImage");
+    check(app_binds[0].target == "/apps/.x.AppImage/lib", "relative target lands in the hidden dir");
+    check(app_binds[1].target == "/apps/.x.AppImage/liby", "omitted target mirrors $HOME inside the hidden dir");
+    check(app_binds[2].target == "/apps/.x.AppImage/lib" && app_binds[2].readonly, "relative readonly target");
+    const auto reverse_binds = parseSandboxMaps({"lib:~/.local/lib:rw"}, "/home/u", "/apps/.x.AppImage");
+    check(reverse_binds[0].source == "/apps/.x.AppImage/lib", "relative source lands in the hidden dir");
+    check(reverse_binds[0].target == "/home/u/.local/lib" && !reverse_binds[0].readonly, "relative source keeps its target");
   }
 
   std::error_code error;

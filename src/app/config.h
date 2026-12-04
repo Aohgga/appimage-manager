@@ -42,11 +42,16 @@ struct AppConfig {
   bool sandboxStrict = false;
   bool shareFonts = true;
   bool sandboxNetwork = true;
+  // Run apps in a systemd user scope (like app2unit/uwsm) instead of a pid namespace.
+  bool systemd = true;
+  // Slice the transient units land in (app2unit's default is app-graphical.slice).
+  std::string systemdSlice = "app-graphical.slice";
   bool isolateConfig = false;
-  bool isolateHome = false;
 };
 
 std::string trimText(std::string_view text);
+// Keeps a systemd slice name usable, falling back to app-graphical.slice.
+std::string normalizeSystemdSlice(std::string_view value);
 std::filesystem::path configPath();
 std::filesystem::path colorsPath();
 std::filesystem::path defaultAppsDir();

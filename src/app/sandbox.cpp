@@ -24,22 +24,25 @@ std::vector<std::string> splitString(const std::string& text, char delimiter) {
 
 } // namespace
 
-std::vector<SandboxBind> parseSandboxMaps(const std::vector<std::string>& maps, const std::string& realHome) {
+std::vector<SandboxBind> parseSandboxMaps(
+    const std::vector<std::string>& maps, const std::string& realHome, const std::string& appRoot
+) {
   std::vector<SandboxBind> result;
   for (const auto& entry : maps) {
     const auto parts = splitString(entry, ':');
     if (parts.empty() || parts.front().empty()) {
       continue;
     }
-    SandboxBind bind{.source = parts.front(), .target = parts.front(), .readonly = false};
+    SandboxBind bind{.source = parts.front(), .readonly = false};
+    std::string target;
     if (parts.size() == 2 && !parts[1].empty()) {
       if (parts[1] == "ro" || parts[1] == "rw") {
         bind.readonly = parts[1] == "ro";
       } else {
-        bind.target = parts[1];
+        target = parts[1];
       }
     } else if (parts.size() >= 3 && !parts[1].empty()) {
-      bind.target = parts[1];
+      target = parts[1];
       bind.readonly = parts[2] == "ro";
     }
     const auto expand = [&realHome](std::string& value) {
@@ -50,7 +53,31 @@ std::vector<SandboxBind> parseSandboxMaps(const std::vector<std::string>& maps, 
       }
     };
     expand(bind.source);
-    expand(bind.target);
+    const bool source_relative = !bind.source.empty() && bind.source.front() != '/';
+    if (source_relative) {
+      // "lib:..." means the app's hidden dir, so "lib:~/.local/lib:rw" maps the
+      // app's own lib over the real one (the direction the old built-in bind used).
+      bind.source = (std::filesystem::path(appRoot) / bind.source).string();
+    }
+    if (!target.empty()) {
+      expand(target);
+    }
+    if (target.empty()) {
+      // No target: keep the path relative to $HOME, but inside the app's hidden dir.
+      if (source_relative) {
+        bind.target = bind.source;
+        result.push_back(bind);
+        continue;
+      }
+      const auto relative = std::filesystem::path(bind.source).lexically_relative(realHome);
+      const bool under_home = !relative.empty() && *relative.begin() != std::filesystem::path("..");
+      bind.target = under_home ? (std::filesystem::path(appRoot) / relative).string() : bind.source;
+    } else if (target.front() != '/') {
+      // A relative target also resolves against the hidden dir.
+      bind.target = (std::filesystem::path(appRoot) / target).string();
+    } else {
+      bind.target = target;
+    }
     result.push_back(bind);
   }
   return result;
