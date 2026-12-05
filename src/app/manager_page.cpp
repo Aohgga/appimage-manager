@@ -802,8 +802,35 @@ void Application::pollInstallJob(){
 std::unique_ptr<Node> Application::appIcon(const InstalledApp& app, float size){
   const auto icon_path = m_installer.iconFor(app);
   if (!icon_path.has_value()) {
-    // No bundled and no cached icon: show a neutral placeholder instead of a blank slot.
-    return ui::glyph({.glyph = "package", .glyphSize = size, .color = colorSpecFromRole(ColorRole::OnSurfaceVariant)});
+    // No bundled and no cached icon: a letter tile, like the mock screenshots show.
+    const std::string name = app.name.empty() ? app.slug : app.name;
+    const char first = name.empty()
+                           ? '?'
+                           : static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
+    static const std::pair<ColorRole, ColorRole> kTiles[] = {
+        {ColorRole::Primary, ColorRole::OnPrimary},
+        {ColorRole::Secondary, ColorRole::OnSecondary},
+        {ColorRole::Tertiary, ColorRole::OnTertiary},
+        {ColorRole::Error, ColorRole::OnError},
+        {ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer},
+    };
+    std::size_t hash = 0;
+    for (const char ch : name) {
+      hash = hash * 31 + static_cast<unsigned char>(ch);
+    }
+    const auto& tile = kTiles[hash % (sizeof(kTiles) / sizeof(kTiles[0]))];
+    return ui::column(
+        {.align = FlexAlign::Center, .justify = FlexJustify::Center,
+         .fill = colorSpecFromRole(tile.first), .radius = size * 0.22F, .width = size, .height = size},
+        ui::label(
+            {
+                .text = std::string(1, first),
+                .fontSize = size * 0.44F,
+                .fontWeight = FontWeight::SemiBold,
+                .color = colorSpecFromRole(tile.second),
+            }
+        )
+    );
   }
   auto icon = ui::image({.fit = ImageFit::Contain, .width = size, .height = size});
   auto& renderer = m_surface->renderTarget().renderer();
