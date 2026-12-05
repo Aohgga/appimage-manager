@@ -50,6 +50,9 @@ struct AppConfig {
 };
 
 std::string trimText(std::string_view text);
+// Drops a trailing comment from a hand-edited value ("\"x\"  # note", "true # note").
+// Bare values only lose a comment after a space, so paths/args may contain '#'.
+std::string stripInlineComment(std::string value);
 // Keeps a systemd slice name usable, falling back to app-graphical.slice.
 std::string normalizeSystemdSlice(std::string_view value);
 std::filesystem::path configPath();

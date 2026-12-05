@@ -169,8 +169,6 @@ std::string checksumHex(const std::filesystem::path& path, GChecksumType type) {
 
 std::string checksumSha1(const std::filesystem::path& path) { return checksumHex(path, G_CHECKSUM_SHA1); }
 
-std::string checksumSha256(const std::filesystem::path& path) { return checksumHex(path, G_CHECKSUM_SHA256); }
-
 bool sameHex(std::string_view left, std::string_view right) {
   if (left.size() != right.size()) {
     return false;
@@ -350,6 +348,8 @@ std::optional<ZsyncHeader> parseZsyncHeader(std::string_view text) {
 }
 
 } // namespace
+
+std::string checksumSha256(const std::filesystem::path& path) { return checksumHex(path, G_CHECKSUM_SHA256); }
 
 std::string readUpdateInformation(const std::filesystem::path& image) {
   std::ifstream file(image, std::ios::binary);

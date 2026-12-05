@@ -39,7 +39,9 @@ namespace {
 std::string sanitizeName(std::string value) {
   for (auto& ch : value) {
     const auto byte = static_cast<unsigned char>(ch);
-    if (std::isalnum(byte) || ch == '.' || ch == '_' || ch == '-') {
+    // Non-ASCII bytes are kept: a Chinese or Cyrillic file name keeps its identity
+    // instead of every such image collapsing into the same "appimage" slug.
+    if (std::isalnum(byte) || byte >= 0x80 || ch == '.' || ch == '_' || ch == '-') {
       continue;
     }
     ch = '-';
@@ -122,6 +124,31 @@ std::optional<std::filesystem::path> findExisting(const std::filesystem::path& d
     }
   }
   return std::nullopt;
+}
+
+// The manager itself keeps no hidden XDG tree next to its image. Older builds
+// created one; drop it when it holds nothing but empty scaffolding (and no links).
+bool onlyEmptyDirectories(const std::filesystem::path& dir) {
+  std::error_code error;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(dir, error)) {
+    if (error) {
+      return false;
+    }
+    if (entry.is_symlink() || !entry.is_directory(error)) {
+      return false;
+    }
+  }
+  return !error;
+}
+
+void removeEmptyScaffold(const std::filesystem::path& dir) {
+  std::error_code error;
+  if (!std::filesystem::is_directory(dir, error)) {
+    return;
+  }
+  if (onlyEmptyDirectories(dir)) {
+    std::filesystem::remove_all(dir, error);
+  }
 }
 
 std::string detectIconExtension(const std::filesystem::path& path) {
@@ -667,7 +694,13 @@ Installer::Installer()
       m_applicationsDir(std::filesystem::path(g_get_user_data_dir()) / "applications"),
       m_iconsDir(std::filesystem::path(g_get_user_cache_dir()) / "appimage-manager" / "icons"),
       m_themeIconsDir(std::filesystem::path(g_get_user_data_dir()) / "icons"),
-      m_launcherDir(std::filesystem::path(g_get_user_data_dir()) / "appimage-manager" / "launchers") {}
+      m_launcherDir(std::filesystem::path(g_get_user_data_dir()) / "appimage-manager" / "launchers") {
+  // Drop records of images removed behind our back; files dropped into the directory
+  // by hand still show up through the scan.
+  if (m_registry.pruneMissing()) {
+    m_registry.save();
+  }
+}
 
 void Installer::setAppsDir(std::filesystem::path dir) {
   std::error_code error;
@@ -746,8 +779,14 @@ std::optional<AppImageInfo> Installer::inspect(const std::filesystem::path& appi
 }
 
 bool Installer::isInstalled(const std::string& slug) const {
-  // install() reuses an existing entry case-insensitively; the check must agree, or the
-  // install page offers i18n::tr("common.install") for a file it will then overwrite as i18n::tr("install.replace").
+  // The registry is the authority: it keeps the installed path, checksum and version.
+  // Files dropped into the directory by hand still count through the scan.
+  if (const auto record = m_registry.find(slug); record.has_value()) {
+    std::error_code record_error;
+    if (std::filesystem::is_regular_file(record->path, record_error)) {
+      return true;
+    }
+  }
   return findExisting(m_appsDir, slug + ".AppImage").has_value();
 }
 
@@ -818,12 +857,17 @@ InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
   }
   const std::string version = bundled.version.empty() ? info.version : bundled.version;
 
+  // The manager's own image is installed without hidden XDG dirs or a sandbox, so a
+  // self install stays readable and needs no bubblewrap on the target distribution.
+  const bool self = isSelf(info.path);
   InstalledApp applied;
   applied.appimagePath = target;
   applied.slug = final_slug;
-  applyIsolation(applied);
+  if (!self) {
+    applyIsolation(applied);
+  }
   const auto launcher = launcherPath(final_slug);
-  if (!writeLauncher(applied)) {
+  if (!writeLauncher(applied, isolationFor(applied), self)) {
     result.message = i18n::tr("error.cannot-write") + launcher.string();
     return result;
   }
@@ -834,6 +878,22 @@ InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
     return result;
   }
 
+  InstallRecord record;
+  record.id = final_slug;
+  record.name = name;
+  record.version = version;
+  record.path = target;
+  record.desktop = *desktop_path;
+  record.checksum = checksumSha256(target);
+  std::error_code record_size_error;
+  record.size = std::filesystem::file_size(target, record_size_error);
+  if (record_size_error) {
+    record.size = 0;
+  }
+  record.updateInformation = bundled.update_information;
+  m_registry.upsert(record);
+  m_registry.save();
+
   result.ok = true;
   result.installedAppImage = target;
   result.installedDesktop = *desktop_path;
@@ -842,7 +902,11 @@ InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
 }
 
 std::vector<InstalledApp> Installer::listInstalled() {
+  if (m_registry.pruneMissing()) {
+    m_registry.save();
+  }
   std::vector<InstalledApp> apps;
+  bool registry_changed = false;
   std::error_code error;
   if (!std::filesystem::is_directory(m_appsDir, error)) {
     return apps;
@@ -894,7 +958,29 @@ std::vector<InstalledApp> Installer::listInstalled() {
     // An AppImage replaced behind our back leaves a stale desktop entry and icon; the
     // list would otherwise keep showing the old name, version and artwork.
     refreshStale(app);
+    if (!m_registry.find(app.slug).has_value()) {
+      // A missing record (fresh directory, dropped-in file, deleted registry) is
+      // rebuilt from what is on disk, so "is this installed" stays answerable.
+      InstallRecord record;
+      record.id = app.slug;
+      record.name = app.name;
+      record.version = app.version;
+      record.path = app.appimagePath;
+      record.desktop = app.desktopPath;
+      record.checksum = checksumSha256(app.appimagePath);
+      std::error_code record_size_error;
+      record.size = std::filesystem::file_size(app.appimagePath, record_size_error);
+      if (record_size_error) {
+        record.size = 0;
+      }
+      record.updateInformation = app.updateInformation;
+      m_registry.upsert(record);
+      registry_changed = true;
+    }
     apps.push_back(std::move(app));
+  }
+  if (registry_changed) {
+    m_registry.save();
   }
   std::sort(apps.begin(), apps.end(), [](const InstalledApp& a, const InstalledApp& b) {
     return g_ascii_strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
@@ -931,7 +1017,9 @@ bool Installer::registerDesktop(InstalledApp& app) {
   const std::string version = bundled.version.empty() ? info->version : bundled.version;
 
   exportIcon(bundled, slug, m_iconsDir, m_themeIconsDir);
-  applyIsolation(app);
+  if (!isSelf(app.appimagePath)) {
+    applyIsolation(app);
+  }
   const auto launcher = launcherPath(slug);
   if (!writeLauncher(app)) {
     return false;
@@ -949,6 +1037,21 @@ bool Installer::registerDesktop(InstalledApp& app) {
   app.version = version;
   app.description = bundled.comment;
   app.desktopPath = *desktop_path;
+  InstallRecord record;
+  record.id = slug;
+  record.name = name;
+  record.version = version;
+  record.path = app.appimagePath;
+  record.desktop = *desktop_path;
+  record.checksum = checksumSha256(app.appimagePath);
+  std::error_code record_size_error;
+  record.size = std::filesystem::file_size(app.appimagePath, record_size_error);
+  if (record_size_error) {
+    record.size = 0;
+  }
+  record.updateInformation = bundled.update_information;
+  m_registry.upsert(record);
+  m_registry.save();
   return true;
 }
 
@@ -1202,11 +1305,24 @@ bool Installer::isOnPath(const InstalledApp& app) const {
 }
 
 bool Installer::removeFromPath(const InstalledApp& app) {
-  if (!isOnPath(app)) {
+  const auto link = userBinDir() / app.slug;
+  std::ifstream file(link);
+  if (!file) {
+    return false;
+  }
+  // Only remove our own script: a file without the marker belongs to the user.
+  bool marker = false;
+  for (std::string line; std::getline(file, line);) {
+    if (line.find(kPathLinkMarker) != std::string::npos) {
+      marker = true;
+      break;
+    }
+  }
+  if (!marker) {
     return false;
   }
   std::error_code error;
-  std::filesystem::remove(userBinDir() / app.slug, error);
+  std::filesystem::remove(link, error);
   return !error;
 }
 
@@ -1245,6 +1361,8 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   }
   removeFromPath(app);
   runProcess({"update-desktop-database", m_applicationsDir.string()});
+  m_registry.remove(app.appimagePath.stem().string());
+  m_registry.save();
   result.ok = true;
   result.message = i18n::tr("notice.trashed") + app.name;
   return result;
@@ -1313,12 +1431,148 @@ bool Installer::ensureFhsRootfsLink() const {
 }
 
 
-bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& state) const {
+bool Installer::isSelf(const std::filesystem::path& image) const {
+  const char* self = g_getenv("APPIMAGE");
+  if (self == nullptr || *self == '\0') {
+    return false;
+  }
+  const auto self_path = std::filesystem::path(self);
+  std::error_code error;
+  if (std::filesystem::equivalent(image, self_path, error) && !error) {
+    return true;
+  }
+  // The installed copy is a byte copy of the image it was installed from. A digest
+  // match recognizes it even when the manager was started from a download folder,
+  // which keeps its own copy out of isolation and sandbox handling.
+  std::error_code image_error;
+  if (!std::filesystem::is_regular_file(image, image_error) || image_error) {
+    return false;
+  }
+  std::error_code self_error;
+  if (!std::filesystem::is_regular_file(self_path, self_error) || self_error) {
+    return false;
+  }
+  std::error_code image_size_error;
+  const auto image_size = std::filesystem::file_size(image, image_size_error);
+  if (image_size_error) {
+    return false;
+  }
+  std::error_code self_size_error;
+  if (std::filesystem::file_size(self_path, self_size_error) != image_size || self_size_error) {
+    return false;
+  }
+  const auto digest = checksumSha256(image);
+  return !digest.empty() && digest == checksumSha256(self_path);
+}
+
+bool Installer::isSelfInstalled() const {
+  const char* self = g_getenv("APPIMAGE");
+  if (self == nullptr || *self == '\0') {
+    return true;
+  }
+  const auto self_path = std::filesystem::path(self);
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(self_path, error)) {
+    // Moved or removed during setup: there is nothing left to install.
+    return true;
+  }
+  // Fast path: the running file is the installed copy itself.
+  const auto slug = sanitizeName(self_path.stem().string());
+  if (const auto record = m_registry.find(slug); record.has_value()) {
+    std::error_code equivalent_error;
+    if (std::filesystem::equivalent(record->path, self_path, equivalent_error) && !equivalent_error) {
+      return true;
+    }
+  }
+  // The registry answers by content, so a renamed or re-downloaded copy still counts.
+  const auto self_digest = checksumSha256(self_path);
+  if (!self_digest.empty()) {
+    if (const auto record = m_registry.findByChecksum(self_digest); record.has_value()) {
+      std::error_code record_error;
+      if (std::filesystem::is_regular_file(record->path, record_error)) {
+        return true;
+      }
+    }
+  }
+  // Installs made before the registry existed: same slug and bytes in the directory.
+  const auto installed = findExisting(m_appsDir, slug + ".AppImage");
+  if (!installed.has_value()) {
+    return false;
+  }
+  std::error_code size_error;
+  const auto installed_size = std::filesystem::file_size(*installed, size_error);
+  if (size_error) {
+    return false;
+  }
+  std::error_code self_size_error;
+  if (std::filesystem::file_size(self_path, self_size_error) != installed_size || self_size_error) {
+    return false;
+  }
+  const auto installed_digest = checksumSha256(*installed);
+  return !installed_digest.empty() && installed_digest == self_digest;
+}
+
+std::optional<std::filesystem::path> Installer::staleSelfIsolationDir() const {
+  const char* self = g_getenv("APPIMAGE");
+  if (self == nullptr || *self == '\0') {
+    return std::nullopt;
+  }
+  const auto self_path = std::filesystem::path(self);
+  std::filesystem::path installed_path;
+  const auto self_digest = checksumSha256(self_path);
+  if (!self_digest.empty()) {
+    if (const auto record = m_registry.findByChecksum(self_digest); record.has_value()) {
+      installed_path = record->path;
+    }
+  }
+  if (installed_path.empty()) {
+    const auto slug = sanitizeName(self_path.stem().string());
+    if (const auto installed = findExisting(m_appsDir, slug + ".AppImage"); installed.has_value()) {
+      installed_path = *installed;
+    }
+  }
+  if (installed_path.empty()) {
+    return std::nullopt;
+  }
+  const auto root = sandboxRoot(installed_path);
+  std::error_code error;
+  if (!std::filesystem::is_directory(root, error) || error) {
+    return std::nullopt;
+  }
+  if (onlyEmptyDirectories(root)) {
+    return std::nullopt;
+  }
+  return root;
+}
+
+bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& state, bool plain) const {
   std::error_code error;
   std::filesystem::create_directories(m_launcherDir, error);
-  ensureFhsRootfsLink();
   const auto path = launcherPath(app.appimagePath.stem().string());
   const std::string temp = path.string() + ".tmp";
+  if (plain) {
+    // The manager installs itself without isolation and without the sandbox: it is
+    // the only copy of its own config, and a jail around the manager would add a
+    // bubblewrap requirement for no gain.
+    {
+      std::ofstream file(temp, std::ios::trunc);
+      if (!file) {
+        return false;
+      }
+      file << "#!/bin/sh\n# " << kLauncherMarker << "\nexport AIM_LAUNCHED=1\nexec "
+           << shellQuote(app.appimagePath.string()) << " \"$@\"\n";
+    }
+    std::filesystem::permissions(
+        temp,
+        std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
+            std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
+            std::filesystem::perms::others_exec,
+        std::filesystem::perm_options::replace, error
+    );
+    std::filesystem::rename(temp, path, error);
+    return !error;
+  }
+  ensureFhsRootfsLink();
   {
     std::ofstream file(temp, std::ios::trunc);
     if (!file) {
@@ -1496,35 +1750,67 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "export PATH=\"$AIM_SHELL_SHIM_DIR:$PATH\"\n";
       file << "export SHELL=" << shellQuote(wrapper_path.string()) << "\n";
     }
-    if (effective.config && !sandbox.links.empty()) {
+    {
       // "link = real:path/inside/hidden": expose real dirs inside the hidden XDG tree
-      // (works with or without the sandbox, like the font links).
+      // (works with or without the sandbox, like the font links). A record file makes
+      // removed entries drop their symlink instead of leaving it behind forever.
       const auto real_home = std::string(g_get_home_dir());
-      for (const auto& spec : sandbox.links) {
-        const auto colon = spec.find(':');
-        if (colon == std::string::npos) {
-          continue;
-        }
-        std::string source = spec.substr(0, colon);
-        std::string target = spec.substr(colon + 1);
-        const auto expand = [&real_home](std::string& value) {
-          if (value.rfind("$HOME", 0) == 0) {
-            value = real_home + value.substr(5);
-          } else if (!value.empty() && value.front() == '~') {
-            value = real_home + value.substr(1);
+      const auto record_path = root / "sandbox-links";
+      std::vector<std::string> previous;
+      {
+        std::ifstream in(record_path);
+        for (std::string line; std::getline(in, line);) {
+          if (!line.empty()) {
+            previous.push_back(line);
           }
-        };
-        expand(source);
-        expand(target);
-        std::error_code link_error;
-        if (source.empty() || target.empty() || !std::filesystem::exists(source, link_error)) {
+        }
+      }
+      std::vector<std::string> created;
+      if (effective.config) {
+        for (const auto& spec : sandbox.links) {
+          const auto colon = spec.find(':');
+          if (colon == std::string::npos) {
+            continue;
+          }
+          std::string source = spec.substr(0, colon);
+          std::string target = spec.substr(colon + 1);
+          const auto expand = [&real_home](std::string& value) {
+            if (value.rfind("$HOME", 0) == 0) {
+              value = real_home + value.substr(5);
+            } else if (!value.empty() && value.front() == '~') {
+              value = real_home + value.substr(1);
+            }
+          };
+          expand(source);
+          expand(target);
+          std::error_code link_error;
+          if (source.empty() || target.empty() || !std::filesystem::exists(source, link_error)) {
+            continue;
+          }
+          const auto link_path = target.front() == '/' ? std::filesystem::path(target) : root / target;
+          std::filesystem::create_directories(link_path.parent_path(), link_error);
+          std::error_code remove_error;
+          std::filesystem::remove(link_path, remove_error);
+          std::filesystem::create_symlink(source, link_path, link_error);
+          created.push_back(link_path.string());
+        }
+      }
+      // Only symlinks are dropped: a real file at a recorded path belongs to the user.
+      for (const auto& old : previous) {
+        if (std::find(created.begin(), created.end(), old) != created.end()) {
           continue;
         }
-        const auto link_path = target.front() == '/' ? std::filesystem::path(target) : root / target;
-        std::filesystem::create_directories(link_path.parent_path(), link_error);
-        std::error_code remove_error;
-        std::filesystem::remove(link_path, remove_error);
-        std::filesystem::create_symlink(source, link_path, link_error);
+        std::error_code link_error;
+        if (std::filesystem::is_symlink(old, link_error)) {
+          std::filesystem::remove(old, link_error);
+        }
+      }
+      if (!previous.empty() || !created.empty()) {
+        std::filesystem::create_directories(record_path.parent_path(), error);
+        std::ofstream out(record_path, std::ios::trunc);
+        for (const auto& link_path : created) {
+          out << link_path << '\n';
+        }
       }
     }
     if (effective.config && app_config.shareFonts) {
@@ -1666,6 +1952,15 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
       file << "AIM_PID_ARGS=\"--die-with-parent --unshare-pid\"\n";
     }
     const std::string command = sandbox_prefix + image_command;
+    if (sandbox.enabled) {
+      // bubblewrap is not installed everywhere. Failing to find it would leave the
+      // app unstarted, so fall back to running the image without the sandbox.
+      file << "if ! command -v bwrap >/dev/null 2>&1; then\n"
+              "  echo \"appimage-manager: bubblewrap missing, starting without the sandbox\" >&2\n"
+              "  exec "
+           << image_command << "\n"
+              "fi\n";
+    }
     if (app_config.systemd) {
       // Hand the jail to systemd, like app2unit/uwsm do: the app lands in
       // app-graphical.slice, gets its own transient unit and survives this script.
@@ -1719,15 +2014,39 @@ bool Installer::writeLauncher(const InstalledApp& app, const IsolationState& sta
 }
 
 bool Installer::writeLauncher(const InstalledApp& app) const {
-  return writeLauncher(app, isolationFor(app));
+  return writeLauncher(app, isolationFor(app), isSelf(app.appimagePath));
 }
 
 IsolationState Installer::isolationFor(const InstalledApp& app) const {
+  // The manager itself always runs unisolated, so its settings show as off.
+  if (isSelf(app.appimagePath)) {
+    return IsolationState{};
+  }
   return resolveIsolation(app.appimagePath.stem().string(), loadIsolationDefaults());
 }
 
+IsolationState Installer::effectiveIsolation(const InstalledApp& app) const {
+  auto state = isolationFor(app);
+  if (sandboxFor(app).enabled) {
+    state.config = true;
+  }
+  return state;
+}
+
+SandboxState Installer::sandboxFor(const InstalledApp& app) const {
+  // The manager itself always runs unjailed, so its settings show as off.
+  if (isSelf(app.appimagePath)) {
+    return SandboxState{};
+  }
+  const auto config = loadConfig();
+  return resolveSandbox(
+      app.appimagePath.stem().string(),
+      SandboxDefaults{.enabled = config.sandbox, .network = config.sandboxNetwork, .strict = config.sandboxStrict}
+  );
+}
+
 void Installer::applyIsolation(const InstalledApp& app) const {
-  const auto state = isolationFor(app);
+  const auto state = effectiveIsolation(app);
   const auto root = sandboxRoot(app.appimagePath);
   migrateLegacyPortable(app.appimagePath, root);
   migrateNestedConfig(root, state.config ? root / "config" : std::filesystem::path(g_get_user_config_dir()));
@@ -1738,6 +2057,9 @@ bool Installer::refreshLauncher(const InstalledApp& app) const { return writeLau
 
 bool Installer::syncExtraDesktops(const InstalledApp& app, std::string& error) {
   error.clear();
+  if (isSelf(app.appimagePath)) {
+    return true;
+  }
   std::error_code fs_error;
   const auto launcher = launcherPath(app.appimagePath.stem().string());
   const auto root = sandboxRoot(app.appimagePath);
@@ -1822,13 +2144,16 @@ bool Installer::refreshDesktop(const InstalledApp& app, std::string& error) {
 }
 
 void Installer::setIsolation(const InstalledApp& app, const IsolationState& state) {
+  // The manager itself always runs unisolated, so its isolation settings do nothing.
+  if (isSelf(app.appimagePath)) {
+    return;
+  }
   saveIsolationOverride(app.appimagePath.stem().string(), state, loadIsolationDefaults());
   applyIsolation(app);
   writeLauncher(app, state);
 }
 
 void Installer::syncIsolation() const {
-  const auto defaults = loadIsolationDefaults();
   std::error_code error;
   if (!std::filesystem::is_directory(m_appsDir, error)) {
     return;
@@ -1844,15 +2169,18 @@ void Installer::syncIsolation() const {
     if (g_ascii_strcasecmp(entry.path().extension().string().c_str(), ".AppImage") != 0) {
       continue;
     }
-    const auto state = resolveIsolation(entry.path().stem().string(), defaults);
-    const auto root = sandboxRoot(entry.path());
-    migrateLegacyPortable(entry.path(), root);
-    migrateNestedConfig(root, state.config ? root / "config" : std::filesystem::path(g_get_user_config_dir()));
-    createSandboxDirs(root, state);
     InstalledApp app;
     app.appimagePath = entry.path();
     app.slug = entry.path().stem().string();
-    writeLauncher(app, state);
+    const bool self = isSelf(app.appimagePath);
+    if (self) {
+      removeEmptyScaffold(sandboxRoot(app.appimagePath));
+    } else {
+      // applyIsolation uses the effective state, so a sandboxed app gets its hidden
+      // XDG dirs even when the global "isolate config" switch is off.
+      applyIsolation(app);
+    }
+    writeLauncher(app, isolationFor(app), self);
   }
 }
 

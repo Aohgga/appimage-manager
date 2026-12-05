@@ -28,8 +28,16 @@
   symlink，非沙箱也生效；没有 ro 模式。
 - systemd：启动器优先 `systemd-run --user --scope`（`app-<desktop>-<app>-<pid>.scope`，
   `slice` 可配），先探测一次再建真 unit；失败回退直连 bwrap 并启用 `--unshare-pid`。
-- 沙箱开启时强制独立配置目录（忽略隔离开关）。
+- 沙箱开启时强制独立配置目录（忽略隔离开关）。实现上统一走 `Installer::effectiveIsolation()`
+  = 用户设置 || 沙箱开启；安装、`syncIsolation`、`applyIsolation`、列表徽章/详情页/右键菜单、
+  启动器都必须用同一份结果。曾经 launcher 强制而安装/UI 只看用户设置，导致"沙箱开了但隐藏目录
+  没建、界面显示没隔离"。
+- 管理器自己（`$APPIMAGE` 内容与 registry 记录一致）既不隔离也不沙箱：启动器只有
+  `AIM_LAUNCHED` + exec，`isolationFor/sandboxFor` 对它返回空；旧版留下的隐藏目录空则删、
+  有内容在管理器顶部给提示（忽略 / 移到回收站）。
 - 旧结构 `<image>.config/.home/.share/.cache`（含 `.off*`）迁移进隐藏目录；缓存变体删除。
+- `registry.json`（`~/.local/share/appimage-manager/registry.json`）记录每个安装的 checksum/版本/路径；
+  "这个镜像装没装"按 checksum 回答，不按文件名。
 
 ## bwrap 沙箱踩坑
 

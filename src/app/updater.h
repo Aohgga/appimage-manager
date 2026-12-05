@@ -18,6 +18,9 @@ struct UpdateInfo {
   std::uintmax_t size = 0;
 };
 
+// SHA-256 hex digest of a file; empty when it cannot be read.
+std::string checksumSha256(const std::filesystem::path& path);
+
 // Reads the ELF .upd_info section, which is where appimagetool records the update source.
 // Empty when the image carries none. This is the canonical source: the bundled desktop
 // entry is optional, the ELF section is not.

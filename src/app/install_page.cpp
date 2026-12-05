@@ -1,6 +1,8 @@
 #include "app/application.h"
 
+#include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace aim {
 
@@ -44,6 +46,13 @@ void Application::buildInstallUi(){
     );
   }
 
+  std::string meta = m_info->version;
+  std::error_code size_error;
+  const auto bytes = std::filesystem::file_size(m_info->path, size_error);
+  if (!size_error) {
+    const std::string size_text = formatSize(bytes);
+    meta = meta.empty() ? size_text : meta + " · " + size_text;
+  }
   auto content = ui::row(
       {.align = FlexAlign::Center, .gap = Style::spaceMd, .fillWidth = true, .flexGrow = 1.0F},
       std::move(iconTile),
@@ -57,6 +66,15 @@ void Application::buildInstallUi(){
                   .color = colorSpecFromRole(ColorRole::OnSurface),
                   .maxLines = 1,
                   .ellipsize = TextEllipsize::End,
+              }
+          ),
+          ui::label(
+              {
+                  .text = meta,
+                  .fontSize = Style::fontSizeCaption,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 1,
+                  .visible = !meta.empty(),
               }
           ),
           ui::label(
@@ -133,7 +151,14 @@ void Application::buildInstallUi(){
                   .text = finished ? i18n::tr("common.close") : i18n::tr("common.cancel"),
                   .variant = ButtonVariant::Default,
                   .minWidth = 88.0F,
-                  .onClick = [this] { m_running = false; },
+                  .onClick = [this] {
+                    // After installing ourselves, closing the dialog opens the manager,
+                    // like AppManager's self-install window does when it closes.
+                    if (m_installedApp.has_value() && m_installer.isSelf(m_installedApp->appimagePath)) {
+                      m_installer.launch(*m_installedApp);
+                    }
+                    m_running = false;
+                  },
               }
           ),
           ui::button(

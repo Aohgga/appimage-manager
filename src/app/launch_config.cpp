@@ -24,7 +24,7 @@ LaunchConfig loadLaunchConfig(const std::string& slug) {
       continue;
     }
     const std::string key = trimText(trimmed.substr(0, equals));
-    const std::string value = trimText(trimmed.substr(equals + 1));
+    const std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
     if (key == "args") {
       config.args = value;
     } else if (key == "env") {

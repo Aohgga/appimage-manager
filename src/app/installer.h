@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/isolation.h"
+#include "app/registry.h"
 #include "app/updater.h"
 
 #include <atomic>
@@ -12,6 +13,8 @@
 #include <vector>
 
 namespace aim {
+
+struct SandboxState;
 
 enum class InstallMode { Install, Replace, KeepBoth };
 
@@ -107,6 +110,20 @@ public:
   // redirects XDG_CONFIG_HOME / HOME itself, so no launcher or desktop rewrite
   // is needed. Disabling renames the directory to `.off` instead of deleting it.
   IsolationState isolationFor(const InstalledApp& app) const;
+  // Isolation actually used: the sandbox forces the hidden XDG dirs on, so the
+  // switches and the launcher always agree.
+  IsolationState effectiveIsolation(const InstalledApp& app) const;
+  // Sandbox state the launcher uses; the manager itself always runs unjailed.
+  SandboxState sandboxFor(const InstalledApp& app) const;
+  // True when `image` is the AppImage this process runs from, or a byte-identical
+  // installed copy of it (the same check AppManager uses for its own installation).
+  bool isSelf(const std::filesystem::path& image) const;
+  // True when the running image is already installed (digest match). A non-AppImage
+  // process counts as installed.
+  bool isSelfInstalled() const;
+  // Leftover hidden XDG tree next to the installed copy of the running image (older
+  // builds created one). Null when there is none, or it holds nothing but empty dirs.
+  std::optional<std::filesystem::path> staleSelfIsolationDir() const;
   void applyIsolation(const InstalledApp& app) const;
   void setIsolation(const InstalledApp& app, const IsolationState& state);
   // Applies the current defaults/overrides to every AppImage in the applications
@@ -145,7 +162,7 @@ private:
   // exports the isolated XDG variables (
   // runtime's own portable detection cannot see the original directories).
   std::filesystem::path launcherPath(const std::string& slug) const;
-  bool writeLauncher(const InstalledApp& app, const IsolationState& state) const;
+  bool writeLauncher(const InstalledApp& app, const IsolationState& state, bool plain = false) const;
   bool writeLauncher(const InstalledApp& app) const;
 
   // Stable symlink to the FHS env compiled into this binary (~/.local/share/...).
@@ -157,6 +174,7 @@ private:
   std::filesystem::path m_iconsDir;
   std::filesystem::path m_themeIconsDir;
   std::filesystem::path m_launcherDir;
+  InstallationRegistry m_registry;
 };
 
 } // namespace aim

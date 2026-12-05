@@ -24,7 +24,7 @@ DesktopOverride loadDesktopOverride(const std::string& slug) {
       continue;
     }
     const std::string key = trimText(trimmed.substr(0, equals));
-    std::string value = trimText(trimmed.substr(equals + 1));
+    std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
       value = value.substr(1, value.size() - 2);
     }

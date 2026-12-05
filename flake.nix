@@ -148,9 +148,10 @@
 
       mkPackage =
         pkgs:
+        fhsRootfs:
         pkgs.callPackage ./nix/package.nix {
           noctaliaSrc = noctalia;
-          fhsRootfs = "${mkFhsRootfs pkgs}";
+          inherit fhsRootfs;
         };
 
       # The module is a factory so both the package and the module come from this
@@ -169,8 +170,11 @@
     in
     {
       packages = eachSystem (pkgs: {
-        default = mkPackage pkgs;
-        appimage-manager = mkPackage pkgs;
+        default = mkPackage pkgs "${mkFhsRootfs pkgs}";
+        appimage-manager = mkPackage pkgs "${mkFhsRootfs pkgs}";
+        # The AppImage has to run where /nix/store does not exist, so it must not
+        # bake in the FHS rootfs path; launchers fall back to the host's /usr.
+        appimage = mkPackage pkgs "";
         # Exposed so the check below (and nosy users) can look at the merged env.
         fhs-rootfs = mkFhsRootfs pkgs;
       });
@@ -214,7 +218,7 @@
       );
 
       overlays.default = _final: prev: {
-        appimage-manager = mkPackage prev;
+        appimage-manager = mkPackage prev "${mkFhsRootfs prev}";
       };
 
       nixosModules = {

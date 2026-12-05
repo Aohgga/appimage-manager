@@ -254,7 +254,7 @@ void Application::openAppMenu(const InstalledApp& app, float x, float y, std::ui
   } else {
     entries.push_back({.id = 7, .label = i18n::tr("menu.add-path"), .glyph = "plus"});
   }
-  const auto isolation = m_installer.isolationFor(app);
+  const auto isolation = m_installer.effectiveIsolation(app);
   entries.push_back({
       .id = 8,
       .label = isolation.config ? i18n::tr("menu.disable-isolation") : i18n::tr("menu.enable-isolation"),
@@ -842,15 +842,11 @@ std::unique_ptr<Node> Application::appIcon(const InstalledApp& app, float size){
 std::unique_ptr<Node> Application::appRow(const InstalledApp& app, bool hovered){
   std::string detail =
       app.version.empty() ? formatSize(app.size) : app.version + " · " + formatSize(app.size);
-  const auto row_sandbox = resolveSandbox(
-      app.appimagePath.stem().string(),
-      SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                      .strict = m_config.sandboxStrict}
-  );
+  const auto row_sandbox = m_installer.sandboxFor(app);
   if (row_sandbox.enabled) {
     detail += " · " + i18n::tr("manager.badge-sandbox");
   }
-  if (m_installer.isolationFor(app).config) {
+  if (m_installer.effectiveIsolation(app).config) {
     detail += " · " + i18n::tr("manager.badge-isolated");
   }
   const float row_height = std::max(48.0F, m_config.listIconSize + 16.0F);
@@ -1394,6 +1390,51 @@ void Application::buildManagerUi(){
     root->addChild(windowStrip(nullptr, windowTitle("package", "AppImage"), false));
   }
   root->addChild(std::move(toolbar));
+  if (m_staleIsolationDir.has_value() && !m_staleNoticeDismissed) {
+    // A leftover hidden tree from an older build. Never deleted silently: it may hold
+    // the old config. The user chooses ignore or trash, like AppManager's notice.
+    root->addChild(
+        ui::row(
+            {
+                .align = FlexAlign::Center,
+                .gap = Style::spaceSm,
+                .padding = Style::spaceSm,
+                .fill = colorSpecFromRole(ColorRole::SurfaceContainer, m_config.opacity),
+                .fillWidth = true,
+            },
+            ui::label(
+                {
+                    .text = i18n::tr("notice.stale-isolation") + m_staleIsolationDir->string(),
+                    .fontSize = Style::fontSizeCaption,
+                    .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                    .maxLines = 2,
+                    .ellipsize = TextEllipsize::End,
+                    .flexGrow = 1.0F,
+                }
+            ),
+            ui::button(
+                {
+                    .text = i18n::tr("common.ignore"),
+                    .controlHeight = Style::controlHeightSm,
+                    .variant = ButtonVariant::Ghost,
+                    .onClick = [this] {
+                      m_staleNoticeDismissed = true;
+                      m_pendingRefresh = true;
+                      m_surface->requestLayout();
+                    },
+                }
+            ),
+            ui::button(
+                {
+                    .text = i18n::tr("common.trash"),
+                    .controlHeight = Style::controlHeightSm,
+                    .variant = ButtonVariant::Destructive,
+                    .onClick = [this] { trashStaleIsolation(); },
+                }
+            )
+        )
+    );
+  }
   root->addChild(std::move(body));
   m_root = std::move(root);
   // Reapply the current query to the rows that were just built.

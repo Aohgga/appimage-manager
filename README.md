@@ -18,7 +18,7 @@
 
 ## 功能
 
-- **安装**：拖入 `.AppImage`，或从文件管理器用「AppImage Manager」打开。自动从镜像内解出 `.desktop`、图标、版本号、真实名称；没有 desktop 条目就按文件名生成。
+- **安装**：拖入 `.AppImage`，或从文件管理器用「AppImage Manager」打开。本程序自己的 AppImage 也一样：还没装时双击进入安装窗口，装好后双击直接打开管理器；只有换了新版本（内容不同）才再次显示安装窗口。自动从镜像内解出 `.desktop`、图标、版本号、真实名称；没有 desktop 条目就按文件名生成。
 - **替换 / 并存**：同名覆盖安装，或加 `-2` 后缀并存；两者外观和行为一致。
 - **管理器**：列表 / 网格两种布局（列表虚拟滚动，只渲染可见行）、搜索（名称/版本/描述/路径）、按名称/大小/安装时间排序、图标尺寸可调、双击运行、Del 卸载。
 - **右键菜单**：运行、在文件管理器中显示、创建桌面条目、检查/安装更新、添加到 PATH / 从 PATH 移除、移到回收站；紧凑行高可关。
@@ -79,23 +79,29 @@ sudo dnf install meson ninja-build pkgconf gcc-c++ wayland-devel wayland-protoco
   librsvg2-devel libwebp-devel libjxl-devel libcurl-devel
 ```
 
-运行时依赖（所有发行版）：`squashfs-tools`、`desktop-file-utils`、`bubblewrap`（沙箱，默认开启；NixOS 模块已经装）、FUSE 2（`fuse2` / `libfuse2`，只有直接运行 AppImage 时需要；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`）。
+运行时依赖（NixOS / 源码构建）：`squashfs-tools`、`desktop-file-utils`、`bubblewrap`（沙箱，默认开启；NixOS 模块已经装）、FUSE 2（`fuse2` / `libfuse2`）。AppImage 已经带了前三个，FUSE 不可用时运行时自动解包，宿主只要有 Wayland 会话。
 
 ## 安装
+
+### 其他发行版：AppImage
+
+构建出 `dist/appimage-manager-0.5.0-x86_64.AppImage`（`nix build ./packaging/appimage`），加可执行位后双击。第一次双击打开它自己的安装窗口：把这份镜像装进 `~/Applications`，写桌面条目、图标和启动器；装好后从应用菜单启动，或者再双击同一个文件，都会直接打开管理器。下载了新版本（内容不同）时双击会再次显示安装窗口，点「替换」完成升级。管理器自己的启动器不带隔离和 bwrap 沙箱，也不需要它们。
+
+镜像自带运行时（glibc、Wayland、字体库等），不需要系统预装 GTK/Qt；`squashfs-tools`、`desktop-file-utils`、`curl`、`wl-clipboard` 也在镜像里。没有 FUSE 2 时运行时自动解包执行；装 `bubblewrap` 才有沙箱，没有时启动器退回直接执行。
 
 ### Flake
 
 ```bash
-nix run github:Aohgga/appimage-manager/v0.4.0
+nix run github:Aohgga/appimage-manager/v0.5.0
 # 或装进 profile
-nix profile install github:Aohgga/appimage-manager/v0.4.0
+nix profile install github:Aohgga/appimage-manager/v0.5.0
 ```
 
 ### NixOS：flake 输入
 
 ```nix
 {
-  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.4.0"
+  # 跟随 main；需要固定版本时用 tag，例如 "github:Aohgga/appimage-manager/v0.5.0"
   inputs.appimage-manager.url = "github:Aohgga/appimage-manager";
 }
 ```
@@ -300,7 +306,7 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 - **字体**：`share_fonts`（默认开）把 `~/.local/share/fonts`、`~/.config/fontconfig` 链接进隐藏目录，隔离应用也能用你的字体。
 - **终端专用配置**（`launch/<slug>.toml` 的 `terminal = true`）：终端自身用隐藏配置，里面启动的 shell 和应用恢复真实 XDG 目录；详情页有开关。启动器生成的 `shell-wrapper.sh` 只用 POSIX sh、XDG 路径按当前会话写死，不依赖发行版；应用自己在设置里指定的 shell（例如 ELYTerminal 的 `shell` 字段）如果写的是命令名，会命中 PATH 里同名的 shim 并同样走 wrapper（写绝对路径则绕过）。wrapper 启动前会先把自己从 PATH 摘掉、把解析到的真实 shell 写回 `SHELL`（否则 `git`、`vim :terminal` 这类读 `$SHELL` 的程序会再调一次 wrapper）；shim 名单 = 内置的常见 shell + 宿主 `/etc/shells` 里的 basename；wrapper 和 shim 都是临时文件改名写入，运行中重新 exec 不会读到半截。
 - **自定义映射**（仅沙箱，`sandbox/<slug>.toml` 的 `map = 源[:目标][:ro]`）：把外部目录 bind 进沙箱，多条用 `;` 分隔，目标需在 `$HOME` 或 `/tmp` 下。
-- **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略。
+- **沙箱开启时强制独立配置目录**：隔离开关即使关闭也会被忽略；安装时就建好隐藏目录，列表/详情显示实际的「隔离」状态（`effectiveIsolation` = 用户设置 || 沙箱开启）。
 - **为什么需要启动器**：隔离/沙箱/终端模式都靠启动器导出环境变量。GUI 运行、desktop 条目、`~/.local/bin` 链接都指向 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`。
 - **关闭/重开**：隐藏目录保留；重开直接复用。第一次在隔离目录启动会像新安装。
 - **旧结构迁移**：旧的 `<image>.config/.home/.share/.cache`（含 `.off*` 变体）会合并进隐藏目录；缓存变体删除；嵌套 `home/.config` 合并回当前生效的配置位置。之前试过按路径隔离的 `isolated/` 目录会自动搬回 `config/cache/share/state`。
@@ -316,6 +322,8 @@ output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
 | `<image>.old` | — | 更新前保留的上一版，供回滚 |
 
 这些文件删掉就回到默认行为；详情窗口是这些开关的统一入口。
+
+安装记录在 `~/.local/share/appimage-manager/registry.json`：每个应用一条（id、名称、版本、镜像路径、desktop、SHA-256、安装时间）。它回答"这个镜像是否已经装过、装的是哪个版本"——双击本程序自己的 AppImage 时就是靠它判断该进安装窗口还是直接打开管理器（按内容摘要，不按文件名）。记录丢失或删掉不会影响已安装的文件，列表会从安装目录重建记录。
 
 ## 文件位置
 
@@ -354,6 +362,7 @@ scripts/build-native.sh          # 源码构建（检查依赖、拷 lib、meson
 scripts/verify-ui.sh manager     # 隔离 HOME 启动 + grim 截图
 scripts/verify-ui.sh settings
 scripts/verify-ui.sh install /path/to/app.AppImage
+nix build ./packaging/appimage  # 非 NixOS 用的 AppImage
 meson test                 # 单元检查（配置解析、覆盖文件、隔离状态）；nix 构建时自动跑
 ```
 
@@ -365,10 +374,12 @@ meson test                 # 单元检查（配置解析、覆盖文件、隔离
 - ELF `.upd_info` 只解析 64 位小端；32 位镜像会回退到 desktop 条目里的更新信息。
 - 拖放安装依赖 `text/uri-list`；Wayland 合成器需要支持 data-device 拖放。
 - 交互自动化测试有限：本地截图能覆盖启动和布局，点击类行为需要真实桌面确认。
-- 直接执行 AppImage 需要 FUSE 2；没有 FUSE 的发行版给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`。
+- 直接执行 AppImage 需要 FUSE 2；没有 FUSE 时 runtime 会自动解包运行，也可以手动用 `APPIMAGE_EXTRACT_AND_RUN=1`。
+- 没有 FUSE、runtime 自动解包时，异常退出（如 `Ctrl-C`）可能留下 `/tmp/appimage_extracted_*` 半成品目录，之后同一镜像会报 `AppRun not found`；删掉那个目录即可。
 - 配置隔离靠启动器；绕过管理器直接执行镜像时不会隔离。
 - 隔离 HOME 后应用看不到真实主目录：文件对话框只显示隔离后的路径，下载/浏览器配置也会重新初始化。
-- 没有 Flatpak/Snap 包；其他发行版用源码构建或自己打包。
+- 没有 Flatpak/Snap 包；其他发行版用 AppImage（`nix build ./packaging/appimage`）或源码构建。
+- 旧版本可能给管理器自己留下过 `~/Applications/.<镜像名>/`：新版启动时自动删除只剩空目录的，有内容时在管理器顶部提示（忽略 / 移到回收站），不静默删用户数据。
 
 ## 参考与致谢
 

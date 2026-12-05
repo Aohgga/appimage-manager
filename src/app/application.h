@@ -155,6 +155,8 @@ public:
 private:
   void openSettingsWindow();
   void openDetailsWindow(const InstalledApp& app);
+  void showOpeningHint(bool spawned);
+  void trashStaleIsolation();
   void applyConfigToUi();
 
 public:
@@ -463,6 +465,11 @@ private:
   std::unique_ptr<InputDispatcher> m_dispatcher;
   std::unique_ptr<Node> m_root;
   Label* m_status = nullptr;
+  // "Opening…" hint shown while a spawned window starts; cleared by the frame loop.
+  std::chrono::steady_clock::time_point m_statusClearAt{};
+  // Hidden XDG tree an older build left next to the manager's own installed copy.
+  std::optional<std::filesystem::path> m_staleIsolationDir;
+  bool m_staleNoticeDismissed = false;
   Button* m_install = nullptr;
   Button* m_keep = nullptr;
   Button* m_cancel = nullptr;

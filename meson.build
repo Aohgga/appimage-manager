@@ -53,6 +53,7 @@ app_sources = files(
   'src/app/sandbox.cpp',
   'src/app/decoration.cpp',
   'src/app/dnd.cpp',
+  'src/app/registry.cpp',
   'src/app/text_clipboard.cpp',
   'src/app/updater.cpp',
 )
@@ -62,7 +63,7 @@ app_assets = get_option('prefix') / get_option('datadir') / 'appimage-manager' /
 
 # How installed AppImages are started is a build-time choice, not a setting:
 
-app_deps = [noctalia_ui_dep, dependency('libcurl')]
+app_deps = [noctalia_ui_dep, dependency('libcurl'), dependency('nlohmann_json')]
 if noctalia_ui_build_codecs
   app_deps += [noctalia_ui_codecs_dep]
 endif

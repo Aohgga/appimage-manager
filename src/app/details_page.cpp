@@ -102,15 +102,10 @@ void Application::buildDetailsUi(){
   const InstalledApp app = *found;
   const auto desktop_fields = readDesktopFields(app.desktopPath);
   const auto launch_config = loadLaunchConfig(app.appimagePath.stem().string());
-  const auto isolation = m_installer.isolationFor(app);
+  const auto isolation = m_installer.effectiveIsolation(app);
   const bool on_path = m_installer.isOnPath(app);
-  const auto sandboxFor = [this](const InstalledApp& target) {
-    return resolveSandbox(
-        target.appimagePath.stem().string(),
-        SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork,
-                        .strict = m_config.sandboxStrict, .maps = {}, .links = {}}
-    );
-  };
+  const bool self_app = m_installer.isSelf(app.appimagePath);
+  const auto sandboxFor = [this](const InstalledApp& target) { return m_installer.sandboxFor(target); };
   const SandboxState sandbox = sandboxFor(app);
 
   // One row per bind, so several entries are visible and editable; a new one is
@@ -298,6 +293,60 @@ void Application::buildDetailsUi(){
     }
   };
 
+  auto sandbox_section = ui::column(
+      {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .fillWidth = true},
+      settingsRow(
+          i18n::tr("details.sandbox"), i18n::tr("details.sandbox.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = sandbox.enabled,
+                      .onChange = [this, app, sandboxFor](bool value) {
+                        auto state = sandboxFor(app);
+                        state.enabled = value;
+                        saveSandboxOverride(
+                            app.appimagePath.stem().string(), state,
+                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork, .maps = {}, .links = {}}
+                        );
+                        m_installer.refreshLauncher(app);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      settingsRow(
+          i18n::tr("details.sandbox-network"), i18n::tr("details.sandbox-network.desc"),
+          ui::row(
+              {.justify = FlexJustify::End, .width = 180.0F},
+              ui::toggle(
+                  {
+                      .checked = sandbox.network,
+                      .onChange = [this, app, sandboxFor](bool value) {
+                        auto state = sandboxFor(app);
+                        state.network = value;
+                        saveSandboxOverride(
+                            app.appimagePath.stem().string(), state,
+                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork, .maps = {}, .links = {}}
+                        );
+                        m_installer.refreshLauncher(app);
+                        m_pendingRefresh = true;
+                        m_surface->requestLayout();
+                      },
+                  }
+              )
+          )
+      ),
+      std::move(sandbox_map_rows),
+      std::move(sandbox_link_rows)
+  );
+  if (self_app) {
+    sandbox_section->setVisible(false);
+    sandbox_section->setParticipatesInLayout(false);
+  }
+
   auto page = ui::column(
       {.align = FlexAlign::Stretch, .gap = Style::spaceMd, .padding = Style::spaceMd,
        .fillWidth = true},
@@ -478,52 +527,7 @@ void Application::buildDetailsUi(){
               )
           )
       ),
-      settingsRow(
-          i18n::tr("details.sandbox"), i18n::tr("details.sandbox.desc"),
-          ui::row(
-              {.justify = FlexJustify::End, .width = 180.0F},
-              ui::toggle(
-                  {
-                      .checked = sandbox.enabled,
-                      .onChange = [this, app, sandboxFor](bool value) {
-                        auto state = sandboxFor(app);
-                        state.enabled = value;
-                        saveSandboxOverride(
-                            app.appimagePath.stem().string(), state,
-                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork, .maps = {}, .links = {}}
-                        );
-                        m_installer.refreshLauncher(app);
-                        m_pendingRefresh = true;
-                        m_surface->requestLayout();
-                      },
-                  }
-              )
-          )
-      ),
-      settingsRow(
-          i18n::tr("details.sandbox-network"), i18n::tr("details.sandbox-network.desc"),
-          ui::row(
-              {.justify = FlexJustify::End, .width = 180.0F},
-              ui::toggle(
-                  {
-                      .checked = sandbox.network,
-                      .onChange = [this, app, sandboxFor](bool value) {
-                        auto state = sandboxFor(app);
-                        state.network = value;
-                        saveSandboxOverride(
-                            app.appimagePath.stem().string(), state,
-                            SandboxDefaults{.enabled = m_config.sandbox, .network = m_config.sandboxNetwork, .maps = {}, .links = {}}
-                        );
-                        m_installer.refreshLauncher(app);
-                        m_pendingRefresh = true;
-                        m_surface->requestLayout();
-                      },
-                  }
-              )
-          )
-      ),
-      std::move(sandbox_map_rows),
-      std::move(sandbox_link_rows),
+      std::move(sandbox_section),
       settingsRow(
           i18n::tr("details.path-link"), i18n::tr("details.path-link.desc"),
           ui::row(

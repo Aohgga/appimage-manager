@@ -66,6 +66,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -133,6 +134,25 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     // Keep launchers and sandbox dirs in sync with the on-disk config no matter
     // which window starts; a manual config edit would otherwise leave stale launchers.
     m_installer.syncIsolation();
+    // An older build could leave a hidden XDG tree next to the manager's own copy.
+    // Empty scaffolding was just removed by syncIsolation; anything with real files
+    // is surfaced once instead of deleted (AppManager does the same for itself).
+    m_staleIsolationDir = m_installer.staleSelfIsolationDir();
+
+    // This binary can itself be the AppImage. Like AppManager, a double-click only
+    // opens the install dialog while this build is not installed yet; once a copy is
+    // in place the same double-click opens the manager. A newer image (different
+    // digest) counts as not installed, so it still offers the replace dialog.
+    // The menu entry sets AIM_LAUNCHED and always opens the manager.
+    if (!m_path.has_value() && !m_settingsOnly && !m_detailsSlug.has_value() &&
+        g_getenv("AIM_LAUNCHED") == nullptr) {
+      const char* self = g_getenv("APPIMAGE");
+      std::error_code self_error;
+      if (self != nullptr && *self != '\0' && std::filesystem::is_regular_file(self, self_error) &&
+          !m_installer.isSelfInstalled()) {
+        m_path = self;
+      }
+    }
 
     if (m_detailsSlug.has_value()) {
       m_apps = m_installer.listInstalled();
@@ -620,6 +640,15 @@ std::string Application::foldCase(std::string_view value){
     if (!m_renderer->makeCurrent(m_surface->renderTarget())) {
       return;
     }
+    if (m_statusClearAt != std::chrono::steady_clock::time_point{} &&
+        std::chrono::steady_clock::now() >= m_statusClearAt) {
+      m_statusClearAt = {};
+      if (m_status != nullptr) {
+        m_status->setText("");
+      }
+      m_surface->requestLayout();
+      m_surface->requestRedraw();
+    }
     UiPhaseScope phase(UiPhase::Layout);
     // A resize can change how many tiles fit. The grid was built for the old width, so
     // rebuild instead of leaving the right edge empty; a list keeps its layout.
@@ -802,33 +831,90 @@ std::string Application::foldCase(std::string_view value){
     m_tooltipVisible = true;
   }
 
+namespace {
+
+// The AppImage build starts this binary through its bundled loader, so /proc/self/exe
+// points at ld-linux. Re-executing that would hand --settings/--details to the loader
+// ("unrecognized option"). Restart through the image instead, which re-enters AppRun.
+std::string selfExecutable() {
+  if (const char* appimage = g_getenv("APPIMAGE"); appimage != nullptr && *appimage != '\0') {
+    std::error_code error;
+    if (std::filesystem::is_regular_file(appimage, error)) {
+      return appimage;
+    }
+  }
+  gchar* link = g_file_read_link("/proc/self/exe", nullptr);
+  std::string result = link != nullptr ? link : "";
+  g_free(link);
+  return result;
+}
+
+} // namespace
+
   void Application::openSettingsWindow(){
-    gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
-    if (executable == nullptr) {
+    const std::string executable = selfExecutable();
+    if (executable.empty()) {
       return;
     }
-    std::vector<gchar*> argv{executable, const_cast<gchar*>("--settings"), nullptr};
+    std::vector<gchar*> argv{const_cast<gchar*>(executable.c_str()), const_cast<gchar*>("--settings"), nullptr};
     GError* error = nullptr;
-    g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &error);
-    g_free(executable);
+    const gboolean spawned =
+        g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &error);
     if (error != nullptr) {
+      AIM_LOG("settings window failed: %s", error->message);
       g_error_free(error);
     }
+    showOpeningHint(spawned != FALSE);
   }
 
   void Application::openDetailsWindow(const InstalledApp& app){
-    gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
-    if (executable == nullptr) {
+    const std::string executable = selfExecutable();
+    if (executable.empty()) {
       return;
     }
     const std::string slug = app.slug;
-    std::vector<gchar*> argv{executable, const_cast<gchar*>("--details"), const_cast<gchar*>(slug.c_str()), nullptr};
+    std::vector<gchar*> argv{
+        const_cast<gchar*>(executable.c_str()), const_cast<gchar*>("--details"),
+        const_cast<gchar*>(slug.c_str()), nullptr};
     GError* error = nullptr;
-    g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &error);
-    g_free(executable);
+    const gboolean spawned =
+        g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &error);
     if (error != nullptr) {
+      AIM_LOG("details window failed: %s", error->message);
       g_error_free(error);
     }
+    showOpeningHint(spawned != FALSE);
+  }
+
+  void Application::trashStaleIsolation(){
+    if (!m_staleIsolationDir.has_value() || m_surface == nullptr) {
+      return;
+    }
+    GFile* file = g_file_new_for_path(m_staleIsolationDir->c_str());
+    GError* error = nullptr;
+    if (g_file_trash(file, nullptr, &error)) {
+      AIM_LOG("stale isolation dir trashed: %s", m_staleIsolationDir->c_str());
+      m_staleIsolationDir.reset();
+    } else if (error != nullptr) {
+      AIM_LOG("stale isolation dir trash failed: %s", error->message);
+      g_error_free(error);
+    }
+    g_object_unref(file);
+    m_pendingRefresh = true;
+    m_surface->requestLayout();
+    m_surface->requestRedraw();
+  }
+
+  void Application::showOpeningHint(bool spawned){
+    if (!spawned || m_status == nullptr || m_surface == nullptr) {
+      return;
+    }
+    // The spawned window re-enters the image and takes a moment to appear; say so
+    // instead of leaving the click looking ignored. prepareFrame() clears it.
+    m_status->setText(i18n::tr("notice.opening-window"));
+    m_statusClearAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500);
+    m_surface->requestLayout();
+    m_surface->requestRedraw();
   }
 
   void Application::applyConfigToUi(){

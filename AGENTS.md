@@ -34,6 +34,10 @@ C++23 + meson 自绘 UI 的 AppImage 管理器。UI 使用 noctalia-ui 静态库
 15. 拆分类到多文件时：类声明进 `application.h`；默认参数只留在声明；从类体提取函数块用括号计数而不是缩进（§8）。跨文件用到的匿名 namespace 常量/函数（`kToolbarHeight`、`formatSize`、`StretchArea` 等）要移到对应文件或头文件。
 16. UI 对齐 luciole 前先读它的源码取确切数值，别按截图猜；改完注意 `setPadding/setGap` 的先后覆盖顺序（见 `skills/luciole-ui-parity.md`）。
 17. **GUI 路径参数不得进 CLI 的 asset roots 初始化**：`runCli()` 必须先判断首参是不是命令，非命令（AppImage 路径）直接返回 -1；否则 GUI 里 `setAssetRoots()` 二次调用抛异常，安装窗口一闪就退（`cli.cpp`，见 playbook §16）。
+18. **自身判定只认 SHA-256**：`Installer::isSelf/isSelfInstalled` 比较镜像内容（registry 记录），不要按文件名/slug 判断——下载目录里的镜像、改名副本都必须认出"已安装"。双击模型：未安装（或内容不同=新版本）→ 安装页；已安装且内容相同 → 直接管理器；`AIM_LAUNCHED`（菜单/启动器）始终管理器。
+19. **隔离状态用 `effectiveIsolation()`**：= 用户设置 || 沙箱开启。安装、`syncIsolation`、`applyIsolation`、列表徽章、详情页、启动器必须用同一份结果，否则会出现"沙箱开了但隐藏目录没建、界面显示没隔离"的不一致。
+20. **管理器自己**：不隔离、不沙箱（启动器只有 `AIM_LAUNCHED` + exec），旧版留下的隐藏目录空则删、有内容给提示（`registry.json` / `staleSelfIsolationDir`）。
+21. **新增源文件先 `git add`**：flake source 只包含 git 跟踪的文件，没 add 会在构建时报 `File ... does not exist`。
 
 ## 构建与验证
 
@@ -64,12 +68,14 @@ scripts/verify-ui.sh manager        # 主界面
 - `src/app/sandbox.h` / `sandbox.cpp` — 沙箱状态、`map`/`link` 解析（相对路径指应用隐藏目录）
 - `src/app/text_clipboard.h` / `text_clipboard.cpp` — 输入框剪贴板（wl-clipboard 后端）
 - `src/app/isolation.h` / `isolation.cpp` — 每应用隔离状态（覆盖文件）与默认值
+- `src/app/registry.h` / `registry.cpp` — 安装记录（`~/.local/share/appimage-manager/registry.json`）：id/名称/版本/路径/desktop/SHA-256/大小/时间，按 checksum 回答"这个镜像装没装"
 - `src/app/launch_config.h` / `launch_config.cpp` — 每应用启动参数/环境变量（写进启动器）
 - `src/app/desktop_override.h` / `desktop_override.cpp` — desktop 条目名称/描述/分类覆盖
 - `src/app/log.h` / `log.cpp` — 调试日志（设置 → 行为 → 调试日志，或 `APPIMAGE_MANAGER_DEBUG=1`），路径 `$XDG_STATE_HOME/appimage-manager/debug.log`
 - `src/app/decoration.cpp` — xdg-decoration（SSD/CSD 切换）
 - `src/app/main_loop.cpp` — 主循环（poll 源、帧工作、DeferredCall 驱动）
 - `nix/package.nix` — 打包（wrapper PATH 需含 `squashfs-tools desktop-file-utils curl wl-clipboard`）
+- `packaging/appimage/flake.nix` — 非 NixOS 的 AppImage：用不带 FHS rootfs 的 `packages.appimage`，镜像根放 `.desktop`/`.DirIcon`，并清空 runtime 自带的 `.upd_info`
 - `nix/module.nix` — NixOS 模块（package、`programs.appimage`、xdg mime）
 - `flake.nix` — `packages` / `checks` / `overlays` / `nixosModules`
 - `meson_options.txt` — `fhs_rootfs`（构建时传入 FHS rootfs 目录；留空则沙箱内用宿主 FHS）

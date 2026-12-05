@@ -103,7 +103,11 @@ SandboxState resolveSandbox(const std::string& slug, const SandboxDefaults& defa
       continue;
     }
     const std::string key = trimText(trimmed.substr(0, equals));
-    const std::string value = trimText(trimmed.substr(equals + 1));
+    std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
+    // Hand-edited TOML quotes values; the app's own writer leaves them bare.
+    if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') && value.back() == value.front()) {
+      value = value.substr(1, value.size() - 2);
+    }
     if (key == "enabled") {
       state.enabled = value == "true";
     } else if (key == "network") {

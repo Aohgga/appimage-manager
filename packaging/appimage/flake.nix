@@ -16,7 +16,7 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      aim = main.packages.${system}.default;
+      aim = main.packages.${system}.appimage;
       tools = with pkgs; [
         squashfs-tools
         desktop-file-utils
@@ -37,6 +37,18 @@
         # bin/appimage-manager is the nix wrapper script; take the real binary.
         cp ${aim}/bin/.appimage-manager-wrapped appdir/usr/bin/appimage-manager
         cp -a ${aim}/share/appimage-manager appdir/usr/share/
+
+        # The image describes itself: install() reads the desktop entry from the
+        # AppDir root and previews .DirIcon, and the XDG copies are what desktop
+        # environments integrate. Without these the installed entry would fall back
+        # to the file name and a generic icon.
+        version=$(cat ${../../VERSION})
+        { cat ${../../share/appimage-manager.desktop}; echo "X-AppImage-Version=$version"; } \
+          > appdir/appimage-manager.desktop
+        cp ${../../share/appimage-manager.svg} appdir/.DirIcon
+        mkdir -p appdir/usr/share/applications appdir/usr/share/icons/hicolor/scalable/apps
+        cp ${../../share/appimage-manager.desktop} appdir/usr/share/applications/
+        cp ${../../share/appimage-manager.svg} appdir/usr/share/icons/hicolor/scalable/apps/
         mkdir -p appdir/usr/share/doc/appimage-manager
         cp ${../../LICENSE} appdir/usr/share/doc/appimage-manager/LICENSE
         cp ${../../THIRD_PARTY_LICENSES.md} appdir/usr/share/doc/appimage-manager/THIRD_PARTY_LICENSES.md
@@ -83,18 +95,25 @@
         # point them at the standard locations every distribution provides.
         if [ -f /etc/fonts/fonts.conf ]; then export FONTCONFIG_FILE=/etc/fonts/fonts.conf; fi
         if [ -d /usr/share/X11/xkb ]; then export XKB_CONFIG_ROOT=/usr/share/X11/xkb; fi
-        export __EGL_VENDOR_LIBRARY_DIRS=/usr/share/glvnd/egl_vendor.d:/etc/glvnd/egl_vendor.d
-        export LIBGL_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri:/usr/lib64/dri:/usr/lib/dri
+        # A session that exports its own vendor dirs wins (NixOS points them at
+        # /run/opengl-driver); every other distribution gets the standard paths.
+        if [ -z "''${__EGL_VENDOR_LIBRARY_DIRS:-}" ]; then
+          export __EGL_VENDOR_LIBRARY_DIRS=/usr/share/glvnd/egl_vendor.d:/etc/glvnd/egl_vendor.d
+        fi
+        export LIBGL_DRIVERS_PATH="/usr/lib/x86_64-linux-gnu/dri:/usr/lib64/dri:/usr/lib/dri''${LIBGL_DRIVERS_PATH:+:$LIBGL_DRIVERS_PATH}"
         # AppDir first, host library dirs after: the bundled glibc stays in charge, but
         # GPU drivers (libEGL_mesa, libnvidia-egl, ...) still come from the system.
         exec "$HERE/usr/lib/ld-linux-x86-64.so.2" \
-          --library-path "$HERE/usr/lib:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib:/lib/x86_64-linux-gnu:/lib64:/lib" \
+          --library-path "$HERE/usr/lib:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib:/lib/x86_64-linux-gnu:/lib64:/lib:/run/opengl-driver/lib" \
           "$HERE/usr/bin/appimage-manager" "$@"
         RUN
         chmod +x appdir/AppRun
 
         cp ${./runtime-x86_64} runtime
-        chmod +x runtime
+        chmod 755 runtime
+        # This runtime carries zen-browser's .upd_info; clearing it keeps the
+        # manager from offering zen's release as an update for this image.
+        ${pkgs.binutils}/bin/objcopy --update-section .upd_info=/dev/null runtime
         mksquashfs appdir squashfs -noappend -comp zstd -no-progress >/dev/null
         cat runtime squashfs > "$out"
         chmod +x "$out"

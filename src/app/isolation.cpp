@@ -30,7 +30,7 @@ IsolationState resolveIsolation(const std::string& slug, const IsolationState& d
       continue;
     }
     const std::string key = trimText(trimmed.substr(0, equals));
-    const std::string value = trimText(trimmed.substr(equals + 1));
+    const std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
     if (key == "config") {
       state.config = value == "true";
     }

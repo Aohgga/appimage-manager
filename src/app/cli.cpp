@@ -27,34 +27,13 @@
 namespace aim {
 namespace {
 
-std::string trim(std::string_view text) {
-  const auto start = text.find_first_not_of(" \t\r");
-  if (start == std::string_view::npos) {
-    return {};
-  }
-  const auto end = text.find_last_not_of(" \t\r");
-  return std::string(text.substr(start, end - start + 1));
-}
-
 // The GUI stores the install directory in config.toml; the CLI has to agree with it.
 std::filesystem::path configuredAppsDir() {
-  const auto path = std::filesystem::path(g_get_user_config_dir()) / "appimage-manager" / "config.toml";
-  std::ifstream file(path);
-  for (std::string line; std::getline(file, line);) {
-    const auto trimmed = trim(line);
-    const auto equals = trimmed.find('=');
-    if (equals == std::string::npos || trim(trimmed.substr(0, equals)) != "install_dir") {
-      continue;
-    }
-    std::string value = trim(trimmed.substr(equals + 1));
-    if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
-      value = value.substr(1, value.size() - 2);
-    }
-    if (!value.empty()) {
-      return value;
-    }
+  const auto config = loadConfig();
+  if (config.installDir.empty()) {
+    return defaultAppsDir();
   }
-  return std::filesystem::path(g_get_home_dir()) / "Applications";
+  return config.installDir;
 }
 
 std::string jsonEscape(std::string_view value) {
@@ -140,6 +119,16 @@ int commandInstall(Installer& installer, int argc, char** argv) {
     const auto query = name.find('?');
     if (query != std::string::npos) {
       name = name.substr(0, query);
+    }
+    // A URL path can be ".", ".." or contain separators; keep the download inside
+    // the cache directory instead of letting it escape.
+    if (name.empty() || name == "." || name == "..") {
+      name = "download";
+    }
+    for (auto& ch : name) {
+      if (ch == '/' || ch == '\\' || ch == '\0') {
+        ch = '_';
+      }
     }
     constexpr std::string_view kAppImageSuffix = ".AppImage";
     if (name.size() < kAppImageSuffix.size() ||

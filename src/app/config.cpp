@@ -100,7 +100,7 @@ std::map<std::string, Color> readColorsSection(const std::filesystem::path& path
       continue;
     }
     const std::string key = trimText(trimmed.substr(0, equals));
-    std::string value = trimText(trimmed.substr(equals + 1));
+    std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
       value = value.substr(1, value.size() - 2);
     }
@@ -120,6 +120,31 @@ std::string trimText(std::string_view text) {
   }
   const auto end = text.find_last_not_of(" \t\r");
   return std::string(text.substr(start, end - start + 1));
+}
+
+std::string stripInlineComment(std::string value) {
+  if (value.size() >= 2 && value.front() == '"') {
+    for (std::size_t index = 1; index < value.size(); ++index) {
+      if (value[index] == '\\') {
+        ++index;
+        continue;
+      }
+      if (value[index] == '"') {
+        const std::string rest = trimText(value.substr(index + 1));
+        if (rest.empty() || rest.front() == '#') {
+          return value.substr(0, index + 1);
+        }
+        return value;
+      }
+    }
+    return value;
+  }
+  // Bare values keep a '#' that is not preceded by a space: URLs and args use one.
+  const auto comment = value.find(" #");
+  if (comment != std::string::npos) {
+    return trimText(value.substr(0, comment));
+  }
+  return value;
 }
 
 std::string normalizeSystemdSlice(std::string_view value) {
@@ -182,7 +207,7 @@ std::optional<float> compositorCornerRadius() {
     if (trimText(trimmed.substr(0, equals)) != "corner_radius") {
       continue;
     }
-    const std::string value = trimText(trimmed.substr(equals + 1));
+    const std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
     const auto radius = std::atoi(value.c_str());
     if (radius >= 0) {
       return static_cast<float>(radius);
@@ -260,7 +285,7 @@ AppConfig loadConfig() {
       continue;
     }
     const std::string key = trimText(trimmed.substr(0, equals));
-    std::string value = trimText(trimmed.substr(equals + 1));
+    std::string value = stripInlineComment(trimText(trimmed.substr(equals + 1)));
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
       value = value.substr(1, value.size() - 2);
     }
