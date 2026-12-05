@@ -23,11 +23,13 @@
         curl
         wl-clipboard
       ];
-      closure = pkgs.closureInfo { rootPaths = [ aim ] ++ tools; };
     in
     {
       packages.${system}.default = pkgs.runCommand "appimage-manager-appimage" {
-        nativeBuildInputs = [ pkgs.squashfs-tools ];
+        nativeBuildInputs = [
+          pkgs.squashfs-tools
+          pkgs.glibc.bin
+        ];
       } ''
         set -euo pipefail
         mkdir -p appdir/usr/bin appdir/usr/lib appdir/usr/share
@@ -55,21 +57,22 @@
           done
         done
 
-        # Every library the package needs, so the host only has to supply the GPU and
-        # Wayland plumbing. A bundled loader starts the app, which keeps the host glibc
-        # out of the picture.
-        while IFS= read -r p; do
-          if [ -d "$p/lib" ]; then
-            for f in "$p"/lib/*.so*; do
-              [ -e "$f" ] || continue
-              base=$(basename "$f")
-              # Dereference soname links so nothing points back into /nix/store.
-              if [ ! -e "appdir/usr/lib/$base" ]; then
-                cp -L "$f" "appdir/usr/lib/$base"
-              fi
-            done
-          fi
-        done < ${closure}/store-paths
+        # Only the libraries the binaries actually load. The nix closure also carries
+        # the sandbox FHS environment (GTK, ffmpeg, ICU), which this app never uses.
+        collect_libs() {
+          ${pkgs.glibc.bin}/bin/ldd "$1" 2>/dev/null \
+            | awk '{ if ($2 == "=>" && $3 ~ /^\/nix\/store\//) print $3; else if ($1 ~ /^\/nix\/store\//) print $1 }' \
+            | sort -u
+        }
+        copy_libs() {
+          for lib in $(collect_libs "$1"); do
+            cp -L --remove-destination "$lib" "appdir/usr/lib/$(basename "$lib")"
+          done
+        }
+        copy_libs appdir/usr/bin/appimage-manager
+        for f in appdir/usr/lib/.tools-bin/*; do
+          copy_libs "$f"
+        done
 
         cat > appdir/AppRun <<'RUN'
         #!/bin/sh
