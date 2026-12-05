@@ -85,7 +85,10 @@
         if [ -d /usr/share/X11/xkb ]; then export XKB_CONFIG_ROOT=/usr/share/X11/xkb; fi
         export __EGL_VENDOR_LIBRARY_DIRS=/usr/share/glvnd/egl_vendor.d:/etc/glvnd/egl_vendor.d
         export LIBGL_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri:/usr/lib64/dri:/usr/lib/dri
-        exec "$HERE/usr/lib/ld-linux-x86-64.so.2" --library-path "$HERE/usr/lib" \
+        # AppDir first, host library dirs after: the bundled glibc stays in charge, but
+        # GPU drivers (libEGL_mesa, libnvidia-egl, ...) still come from the system.
+        exec "$HERE/usr/lib/ld-linux-x86-64.so.2" \
+          --library-path "$HERE/usr/lib:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib:/lib/x86_64-linux-gnu:/lib64:/lib" \
           "$HERE/usr/bin/appimage-manager" "$@"
         RUN
         chmod +x appdir/AppRun
