@@ -8,11 +8,11 @@
 
 ## 截图
 
-![AppImage Manager](docs/screenshot.jpg)
+![AppImage Manager](docs/screenshot-0.4.0.jpg)
 
 跟随 Noctalia 当前主题。
 
-![内置深色配色](docs/screenshot-dark.png)
+![内置深色配色](docs/screenshot-dark-0.4.0.png)
 
 内置深色配色（隔离环境演示数据，不涉及本地已安装应用）。
 
