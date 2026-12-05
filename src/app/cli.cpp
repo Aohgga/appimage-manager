@@ -444,7 +444,15 @@ int runCli(int argc, char** argv) {
   }
 
   // The CLI runs before the GUI, so the asset roots and catalogs need setting up here.
-  paths::setAssetRoots({.application = AIM_ASSETSDIR, .library = AIM_ASSETSDIR});
+  // AppImage builds carry their own assets under $APPDIR.
+  std::filesystem::path assets = AIM_ASSETSDIR;
+  if (const char* appdir = g_getenv("APPDIR"); appdir != nullptr && *appdir != '\0') {
+    const auto bundled = std::filesystem::path(appdir) / "usr/share/appimage-manager/assets";
+    if (std::filesystem::exists(bundled)) {
+      assets = bundled;
+    }
+  }
+  paths::setAssetRoots({.application = assets, .library = assets});
   i18n::Service::instance().init({});
   if (is_version) {
     std::printf("%s\n", AIM_VERSION);

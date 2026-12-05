@@ -5,7 +5,7 @@
 ## 0. 安装与启动
 
 1. `scripts/install-local.sh` → 输出 `linked ... -> /nix/store/...`；`readlink -f ~/.local/bin/appimage-manager` 指向最新 store。
-2. `appimage-manager --version` → `0.2.0`。
+2. `appimage-manager --version` → `0.4.0`。
 3. 从应用菜单打开管理器窗口 → 列表/网格正常显示已安装应用。
 
 ## 1. 安装 / 卸载
@@ -56,7 +56,8 @@
 1. 设置 → 行为 → 打开「bwrap 沙箱」（或单个应用详情页开启）。
 2. 应用能启动（zen/elyterminal 等；沙箱内 `APPIMAGE_EXTRACT_AND_RUN=1`）。
 3. 系统只读：沙箱内写 `/etc/x` 或 `/usr/x` 失败（或写进私有 tmpfs，宿主无残留）。
-4. `~/Downloads` 可写；其他家目录只读可见（非严格模式）。
+4. `$HOME` 可写（`~/Downloads` 直接可用）；宿主其它目录只读可见，`/etc` 是私有 tmpfs。
+   应用在 `systemctl --user list-units 'app-*'` 里显示为 `app-<desktop>-<app>-<pid>.scope`。
 5. 关闭「沙箱内允许网络」→ 应用联网失败（如 curl/浏览器报错）。
 6. 未安装 bubblewrap 的系统 → 沙箱应用启动失败（README 已说明依赖）。
 7. 自定义映射（见 3.8）生效。

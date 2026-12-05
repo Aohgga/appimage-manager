@@ -60,16 +60,18 @@ scripts/verify-ui.sh manager        # 主界面
 - `src/app/manager_page.cpp` — 管理器视图、工具栏、列表/网格、右键菜单、更新/安装任务、拖放
 - `src/app/settings_page.cpp` — 设置页、搜索过滤、重置、紧凑菜单开关
 - `src/app/install_page.cpp` — 安装视图
-- `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标、PATH 链接、启动器、portable 隔离目录
+- `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标、PATH 链接、启动器（隔离/沙箱/终端 wrapper）
+- `src/app/sandbox.h` / `sandbox.cpp` — 沙箱状态、`map`/`link` 解析（相对路径指应用隐藏目录）
+- `src/app/text_clipboard.h` / `text_clipboard.cpp` — 输入框剪贴板（wl-clipboard 后端）
 - `src/app/isolation.h` / `isolation.cpp` — 每应用隔离状态（覆盖文件）与默认值
 - `src/app/launch_config.h` / `launch_config.cpp` — 每应用启动参数/环境变量（写进启动器）
 - `src/app/desktop_override.h` / `desktop_override.cpp` — desktop 条目名称/描述/分类覆盖
 - `src/app/log.h` / `log.cpp` — 调试日志（设置 → 行为 → 调试日志，或 `APPIMAGE_MANAGER_DEBUG=1`），路径 `$XDG_STATE_HOME/appimage-manager/debug.log`
 - `src/app/decoration.cpp` — xdg-decoration（SSD/CSD 切换）
 - `src/app/main_loop.cpp` — 主循环（poll 源、帧工作、DeferredCall 驱动）
-- `nix/package.nix` — 打包（wrapper PATH 需含 `squashfs-tools desktop-file-utils`）
+- `nix/package.nix` — 打包（wrapper PATH 需含 `squashfs-tools desktop-file-utils curl wl-clipboard`）
 - `nix/module.nix` — NixOS 模块（package、`programs.appimage`、xdg mime）
 - `flake.nix` — `packages` / `checks` / `overlays` / `nixosModules`
-- `meson_options.txt` — `appimage_runner`（`direct` / `appimage-run`，默认 `direct`）
+- `meson_options.txt` — `fhs_rootfs`（构建时传入 FHS rootfs 目录；留空则沙箱内用宿主 FHS）
 - `misc/colors.toml` — Noctalia 配色模板（`[colors]` / `[dark]` / `[light]`）
 - `scripts/build.sh` — flake 构建；`scripts/build-native.sh` — 源码构建（非 NixOS）；`scripts/verify-ui.sh` — 隔离启动截图

@@ -80,8 +80,11 @@ m_root->setAnimationManager(m_animations.get());      // 节点 animate()
   ```sh
   #!/bin/sh
   # appimage-manager path link
-  exec appimage-run '<AppImage 路径>' "$@"
+  exec '<launcher 路径>' "$@"
   ```
+
+  启动器在 `$XDG_DATA_HOME/appimage-manager/launchers/<slug>`，由它负责隔离、沙箱和
+  systemd 启动；PATH 链接只转发，不再直接调用 `appimage-run`。
 
 - `isOnPath` 只认带 marker 且路径匹配的文件，避免误删用户同名脚本。
 - 卸载时 `removeFromPath` 一并清理。

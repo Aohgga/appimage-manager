@@ -40,5 +40,6 @@
 
 - 安装后必须核对：`readlink -f ~/.local/bin/appimage-manager` 指向最新 store。
   `set -e` 脚本里构建失败会跳过 ln，链接停在旧版本（本轮踩过：用户一直在测旧版）。
-- 发布：`VERSION` 改版本 → `nix build .#`（输出 `-0.3.1`）→ `--version` 确认 →
-  commit → `git tag -a v0.3.1` → push tag → `gh release create v0.3.1`（GH_TOKEN）。
+- 发布：`VERSION` 改版本 → `nix build .#`（输出 `-<版本>`）→ `--version` 确认 →
+  commit → `git tag -a v<版本>` → push tag → 在 GitHub Releases 里用该 tag 建 release
+  （`gh release create` 需要先 `gh auth login`）。注意推 tag 不等于建 release。

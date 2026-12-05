@@ -95,13 +95,10 @@
 
 - **构建**：`scripts/build.sh`（nix-build，输出 store 路径）。强制重编抓 warning：`nix-build --check` 或在源码变化后正常构建。
 - **隔离运行**：`scripts/verify-ui.sh <manager|settings|install>`：临时 HOME/XDG，启动 2 秒后 `grim -o DP-1` 截图，结束后清理。
-- **桌面启动的日志**：systemd unit 带 PrivateTmp，日志在进程私有 /tmp：
-  ```bash
-  for PID in $(pgrep -f "appimage-manager-0.1.0/bin"); do
-    ls /proc/$PID/root/tmp/aim-debug.log
-  done
-  ```
-  读 `cat /proc/<pid>/root/tmp/aim-debug.log`。本机 umbriel 不接受 wlr-virtual-pointer 注入（坐标换算、逻辑/物理尺寸、保持连接都试过），点击/hover 类只能让用户部署后操作，或加临时 `AIM_TEST_HOVER` 钩子本地模拟。
+- **桌面启动的日志**：沙箱应用由 bwrap/systemd scope 启动，`/tmp` 是应用私有的 tmpfs；
+  启动器把 stderr 写到 `~/Applications/.<AppImage>/launch.log`，直接 tail 即可。调试日志在
+  `$XDG_STATE_HOME/appimage-manager/debug.log`（与沙箱无关）。要看沙箱内的 `/tmp` 用
+  `ls /proc/<pid>/root/tmp/`（同一用户）。本机 umbriel 不接受 wlr-virtual-pointer 注入（坐标换算、逻辑/物理尺寸、保持连接都试过），点击/hover 类只能让用户部署后操作，或加临时 `AIM_TEST_HOVER` 钩子本地模拟。
 - **截图**：`grim -o DP-1 file.png`（本机 DP-1 3840×2160，fractional scale 1.6）。
 - **临时调试钩子**：在 `prepareFrame` 里按环境变量设置 `m_pointerX/Y` + `dispatcher->pointerEnter`，验证完必须删除并重新构建（用户会看到调试代码）。
 
@@ -146,6 +143,10 @@
 
 ## 17. 移植到其他发行版（2026-12）
 
+> **0.4.0 起已取消**：不再有 `appimage_runner` 构建选项，一律直接执行镜像，Nix 包自带
+> FHS rootfs（见 §22）；desktop `Exec=`、PATH 链接、`Installer::launch()` 都走同一个启动器。
+> 下面是 0.3.x 的双构建方案，留作历史参考。
+
 - 运行器在**构建期**决定，不是设置项：`meson_options.txt` 的 `appimage_runner`（默认 `direct`），
   Nix 包传 `-Dappimage_runner=appimage-run`。`installer.cpp` 用 `AIM_USE_APPIMAGE_RUN` 宏切换三处：
   desktop `Exec=`（`writeDesktopEntry`）、PATH 链接脚本（`addToPath`）、`Installer::launch()`。
@@ -168,8 +169,9 @@
   `XDG_CACHE_HOME` 指进去。散落的 `<image>.config` 等旧目录会被 `migrateLegacyPortable()`
   移进隐藏目录：活跃目录 rename，`.off`/`.off-N` 变体按目标优先合并；`.cache` 变体直接
   删除（缓存可重建，避免复制几百 MB）。
-- 状态：全局默认在 `config.toml` 的 `isolate_config` / `isolate_home`；每应用覆盖在
+- 状态：全局默认在 `config.toml` 的 `isolate_config`；每应用覆盖在
   `~/.config/appimage-manager/isolation/<slug>.toml`（与默认相同则删除）。
+  **独立 HOME 开关已在 0.4.0 删除**：HOME 始终真实，只隔离 XDG 四个目录。
 - 关闭隔离：隐藏目录保留（应用数据在里面），启动器只是不再导出变量；重新开启复用。
 - **两个开关独立**：只开 config → 仅 `XDG_CONFIG_HOME=config/`；只开 home → 仅
   `HOME`/`XDG_DATA_HOME`/`XDG_CACHE_HOME` 指向隐藏目录，`XDG_CONFIG_HOME` 在改 HOME 之前
@@ -178,7 +180,7 @@
 - 旧版嵌套的 `home/.config` 由 `migrateNestedConfig(root, target)` 合并回当前生效的配置
   位置（`target` 为 `root/config` 或真实用户配置目录）。
 - 启动器：`$XDG_DATA_HOME/appimage-manager/launchers/<slug>`，由 GUI、desktop `Exec=`、
-  PATH 链接统一调用，`exec appimage-run <image>`（direct 构建则 `exec <image>`）。
+  PATH 链接统一调用，最后 `exec <image>`（沙箱时外面套 bwrap / systemd-run）。
 - 旧 desktop 条目（`Exec=appimage-run "..."`）由 `refreshStale()` 检测到不含启动器路径后重建一次。
 - 验证：探针 AppImage（真实 runtime + 自制 AppRun 打印环境）+ CLI 安装，确认启动器导出、
   desktop 指向启动器、隐藏目录结构、旧目录迁移、关闭后目录保留且恢复原环境。
@@ -243,15 +245,18 @@
 
 ## 22. bwrap 沙箱（2026-12）
 
-- 默认关闭；全局 `sandbox`/`sandbox_network` + 每应用 `sandbox/<slug>.toml` 覆盖。
-  `writeLauncher()` 在 exec 前加 bwrap 参数，镜像/参数照旧。
+- **默认开启**；全局 `sandbox`/`sandbox_network` + 每应用 `sandbox/<slug>.toml` 覆盖。
+  `writeLauncher()` 在 exec 前加 bwrap 参数，镜像/参数照旧。先尝试
+  `systemd-run --user --scope`（`app-<desktop>-<app>-<pid>.scope`，slice 可配，先探测一次），
+  失败才回退直连 bwrap 并启用 `--unshare-pid`。
 - 基础参数：`--cap-drop ALL --ro-bind / / --tmpfs /etc（宿主 /etc 条目逐个只读挂入）
   --dev-bind /dev /dev --proc /proc --tmpfs /tmp --bind $HOME $HOME
   --bind $XDG_RUNTIME_DIR --die-with-parent --new-session [--unshare-net]`。
-- NixOS 需 FHS 库环境：从 PATH 里的 `appimage-run` 脚本读出
-  `*-appimage-run-*-fhsenv-rootfs` 路径（脚本里硬编码），把该 rootfs 的 `/usr`、`/bin`、
-  `/lib64` 等覆盖到宿主只读根上，直接执行镜像——不再嵌套调用 appimage-run。
-  非 NixOS（direct 构建）直接用宿主 FHS。
+- NixOS 的 FHS 库环境由 flake 自己生成（`appimage-manager-fhs-rootfs`：buildFHSEnv 基础包
+  + `appimageTools.defaultFhsEnvArgs`，含 `/usr/lib`、`/usr/bin` 工具、`/usr/share` 和编译好的
+  gsettings schema），启动器把它 bind 到 `/usr`、`/lib`、`/lib64`、`/bin`，直接执行镜像——
+  不再从 `appimage-run` 脚本里抠 rootfs，也不嵌套调用它。改库表后跑
+  `nix flake check` 里的 `checks.fhs-rootfs` 断言。
 - 踩坑：
   1. `--ro-bind /etc /etc` 自绑是 no-op，NixOS 的 /etc 是独立 btrfs 子挂载，递归
      `--ro-bind / /` 后仍然可写；`--dir` 做的中转目录 bwrap 预解析时不存在，报
@@ -278,12 +283,14 @@
   `builtins.hasAttr "zsync-rs" pkgs` 判断，有才加入 PATH；否则功能自动回退整包。
 - 取消：增量期间 g_spawn_sync 阻塞 worker 线程，取消只在开始前生效；整包下载仍可取消。
 
-## 22.1 沙箱补充（2026-12）
+## 24. 沙箱补充（2026-12）
 
-- 沙箱开启时强制 `effective.config = effective.home = true`：应用只能写自己的
-  `~/Applications/.<image>/`（launcher 里额外 `--bind <root> <root>`，否则隔离目录
-  在只读根下，fish history 之类的写入会报 EROFS）。
+- 沙箱开启时强制 `effective.config = true`（独立 HOME 开关已在 0.4.0 删除，HOME 始终真实）：
+  应用只能写自己的 `~/Applications/.<image>/`（launcher 里额外 `--bind <root> <root>`，
+  否则隔离目录在只读根下，fish history 之类的写入会报 EROFS）。
 - 沙箱 launcher 设置 `APPIMAGE_EXTRACT_AND_RUN=1`：FUSE 在 jail 内不可靠，解包到
   隔离 cache。
 - 详情窗口用 ScrollView 包裹内容；列表行尾新增 info 按钮直接打开详情。
 - 已知：/etc 在沙箱内是私有 tmpfs（宿主条目只读挂入），写入不落宿主但不持久。
+- 自定义挂载/共享链接的语法见 `skills/appimage-sandbox-and-isolation.md`（相对路径指隐藏目录，
+  `lib:~/.local/lib:rw` 这类写法用它）。

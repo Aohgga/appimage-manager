@@ -91,9 +91,22 @@ constexpr std::uint32_t kBtnLeft = 0x110;
     : m_path(std::move(path)), m_detailsSlug(std::move(detailsSlug)), m_listAdapter(*this),
       m_settingsOnly(settingsOnly) {}
 
+  namespace {
+  // An AppImage sets APPDIR to its mount point; prefer the assets shipped inside it.
+  std::filesystem::path assetRoot() {
+    const std::filesystem::path compiled = AIM_ASSETSDIR;
+    if (const char* appdir = g_getenv("APPDIR"); appdir != nullptr && *appdir != '\0') {
+      const auto bundled = std::filesystem::path(appdir) / "usr/share/appimage-manager/assets";
+      if (std::filesystem::exists(bundled)) {
+        return bundled;
+      }
+    }
+    return compiled;
+  }
+  } // namespace
+
   int Application::run(){
-    const std::filesystem::path assets = AIM_ASSETSDIR;
-    paths::setAssetRoots({.application = assets, .library = assets});
+    paths::setAssetRoots({.application = assetRoot(), .library = assetRoot()});
     setUiStrings({
         .keyName = [](std::string_view) -> std::string { return {}; },
         .selectPlaceholder = [] { return std::string("Select…"); },

@@ -13,3 +13,6 @@ result-*
 
 # 原生构建时复制进来的 noctalia lib/
 /lib/
+
+# Local AppImage builds
+dist/

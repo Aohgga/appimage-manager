@@ -79,7 +79,7 @@
 
 ## 流程
 
-- 构建：`nix build .#`（默认 appimage-run）；本地安装：`scripts/install-local.sh`
+- 构建：`nix build .#`（默认包，自带 FHS rootfs）；本地安装：`scripts/install-local.sh`
   （会写 ~/.local/opt 的 gcroot，之后 `readlink -f ~/.local/bin/appimage-manager` 确认版本）。
 - 提交身份：`git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit`。
 - 本机 umbriel 不接受虚拟指针注入：点击/悬停类交互无法自动验证，改完要说明人工验证步骤。

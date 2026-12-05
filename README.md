@@ -190,7 +190,7 @@ sudo ninja -C build install   # 前缀默认 /usr/local
 
 | 方式 | 命令 | 说明 |
 |---|---|---|
-| 沙箱（默认） | `systemd-run --user --scope … bwrap … <image>` | 宿主只读挂入、隐藏配置目录、强制 `APPIMAGE_EXTRACT_AND_RUN=1`；默认交给 systemd（`app-<desktop>-<app>-<pid>.scope`，app2unit 命名），没有 systemd 时 `--unshare-pid` 直连；FHS rootfs 的 `/usr`（库、工具、share）挂到 `/usr`，另挂 `/lib`、`/lib64`、`/bin`；`LD_LIBRARY_PATH=/usr/lib:/usr/lib64${AIM_EXTRA_LIBS:+:$AIM_EXTRA_LIBS}`；`PATH`、`XDG_DATA_DIRS` 等按 buildFHSEnv 的 profile 设置；`--unshare-pid` 让应用不残留；需要 `bubblewrap`（NixOS 模块已经装） |
+| 沙箱（默认） | `systemd-run --user --scope … bwrap … <image>` | 宿主只读挂入、隐藏配置目录、强制 `APPIMAGE_EXTRACT_AND_RUN=1`；默认交给 systemd（`app-<desktop>-<app>-<pid>.scope`，app2unit 命名）；FHS rootfs 的 `/usr`（库、工具、share）挂到 `/usr`，另挂 `/lib`、`/lib64`、`/bin`；`LD_LIBRARY_PATH=/usr/lib:/usr/lib64${AIM_EXTRA_LIBS:+:$AIM_EXTRA_LIBS}`；`PATH`、`XDG_DATA_DIRS` 等按 buildFHSEnv 的 profile 设置；systemd 不可用时回退 `--unshare-pid`；需要 `bubblewrap`（NixOS 模块已经装） |
 | 直接执行 | `exec <image> "$@"` | 需要 FUSE 2（`fuse2` / `libfuse2`）；没有 FUSE 时给镜像设置 `APPIMAGE_EXTRACT_AND_RUN=1`；NixOS 上镜像的 `/lib64/ld-linux` 由宿主提供，所以要开 `programs.nix-ld.enable` |
 
 - **NixOS**：包自带 FHS rootfs（构建参数 `-Dfhs_rootfs=`，由 flake 生成），内容对齐 `appimage-run`：buildFHSEnv 的基础包 + `appimageTools.defaultFhsEnvArgs`，`/usr/lib`、`/usr/bin`（coreutils、zenity、xdg-open 等）、`/usr/share`（icons、mime、编译好的 gsettings schema）都在，沙箱里的库不依赖宿主 `ld.so.cache`；仍缺的库用模块 `extraPackages` 补，经 `AIM_EXTRA_LIBS` 进沙箱的 `LD_LIBRARY_PATH`。
@@ -381,4 +381,5 @@ meson test                 # 单元检查（配置解析、覆盖文件、隔离
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。
+MIT，见 [LICENSE](LICENSE)。本项目静态链接 noctalia-ui、并参考 luciole 的实现，两者的 MIT
+声明见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)；分发的 AppImage 里也带上这两个文件。
